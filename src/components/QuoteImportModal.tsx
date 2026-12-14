@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { AlertCircle, Check, FileText, Image as ImageIcon, Loader2, Upload, X } from 'lucide-react';
-import type { CompanyProfile, CurrencyCode, LineItem } from '../types';
+import type { CompanyProfile, CurrencyCode, LineItem, Vendor } from '../types';
 import { CURRENCY_OPTIONS, formatCurrency, formatPONumber, generateId } from '../utils/format';
 
 export interface ExtractedQuoteData {
@@ -31,9 +31,11 @@ export interface ExtractedQuoteData {
 interface QuoteImportModalProps {
   mode: 'create' | 'populate';
   companies?: CompanyProfile[];
+  vendors?: Vendor[];
   onClose: () => void;
   onApply: (data: {
     companyId?: string;
+    vendorId?: string;
     vendorName: string;
     vendorContact: string;
     vendorEmail: string;
@@ -53,9 +55,66 @@ interface QuoteImportModalProps {
 
 const VALID_CURRENCIES = new Set(CURRENCY_OPTIONS.map((c) => c.code));
 
+function normalizeDigits(val: string): string {
+  return val.replace(/\D/g, '');
+}
+
+function normalizeVendorText(val: string): string {
+  return val
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\b(sociedad\s+anonima|s\.?\s*a\.?|s\.?\s*r\.?\s*l\.?|ltda\.?|limitada|s\.?\s*de\s*r\.?\s*l\.?)\b/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function findMatchingVendor(extracted: ExtractedQuoteData, vendors: Vendor[]): Vendor | null {
+  if (!vendors.length) return null;
+
+  // 1. Exact taxId/NIF/cédula match (digits only)
+  const targetTax = normalizeDigits(extracted.vendorTaxId || '');
+  if (targetTax.length >= 7) {
+    const byTax = vendors.find((v) => normalizeDigits(v.taxId) === targetTax);
+    if (byTax) return byTax;
+  }
+
+  // 2. Normalized name match (exact or strong inclusion)
+  const targetName = normalizeVendorText(extracted.vendorName || '');
+  if (targetName.length >= 4) {
+    const exact = vendors.find((v) => {
+      const n = normalizeVendorText(v.name);
+      const c = normalizeVendorText(v.contactName);
+      return (n && n === targetName) || (c && c === targetName);
+    });
+    if (exact) return exact;
+
+    const partial = vendors.find((v) => {
+      const n = normalizeVendorText(v.name);
+      const c = normalizeVendorText(v.contactName);
+      return (
+        (n.length >= 5 && (targetName.includes(n) || n.includes(targetName))) ||
+        (c.length >= 5 && (targetName.includes(c) || c.includes(targetName)))
+      );
+    });
+    if (partial) return partial;
+  }
+
+  // 3. Email match
+  const targetEmail = (extracted.vendorEmail || '').trim().toLowerCase();
+  if (targetEmail && targetEmail.includes('@')) {
+    const byEmail = vendors.find((v) => v.email.trim().toLowerCase() === targetEmail);
+    if (byEmail) return byEmail;
+  }
+
+  return null;
+}
+
 export function QuoteImportModal({
   mode,
   companies = [],
+  vendors = [],
   onClose,
   onApply,
 }: QuoteImportModalProps) {
@@ -66,6 +125,8 @@ export function QuoteImportModal({
   const [fileName, setFileName] = useState<string | null>(null);
   const [extracted, setExtracted] = useState<ExtractedQuoteData | null>(null);
   const [selectedCompanyId, setSelectedCompanyId] = useState<string>(companies[0]?.id || '');
+
+  const matchedVendor = extracted ? findMatchingVendor(extracted, vendors) : null;
 
   const processFile = async (file: File) => {
     setError(null);
@@ -170,15 +231,16 @@ export function QuoteImportModal({
 
     onApply({
       companyId: mode === 'create' ? selectedCompanyId : undefined,
-      vendorName: (extracted.vendorName || '').trim(),
-      vendorContact: (extracted.vendorContact || '').trim(),
-      vendorEmail: (extracted.vendorEmail || '').trim(),
-      vendorPhone: (extracted.vendorPhone || '').trim(),
-      vendorTaxId: (extracted.vendorTaxId || '').trim(),
-      vendorAddress: (extracted.vendorAddress || '').trim(),
+      vendorId: matchedVendor?.id,
+      vendorName: matchedVendor?.name || (extracted.vendorName || '').trim(),
+      vendorContact: matchedVendor?.contactName || (extracted.vendorContact || '').trim(),
+      vendorEmail: matchedVendor?.email || (extracted.vendorEmail || '').trim(),
+      vendorPhone: matchedVendor?.phone || (extracted.vendorPhone || '').trim(),
+      vendorTaxId: matchedVendor?.taxId || (extracted.vendorTaxId || '').trim(),
+      vendorAddress: matchedVendor?.address || (extracted.vendorAddress || '').trim(),
       reference: (extracted.reference || '').trim(),
       currency,
-      paymentTerms: (extracted.paymentTerms || '').trim(),
+      paymentTerms: matchedVendor?.defaultPaymentTerms || (extracted.paymentTerms || '').trim(),
       deliveryDate: (extracted.deliveryDate || '').trim(),
       shippingCost: Math.max(0, Number(extracted.shippingCost) || 0),
       globalDiscountPercent: Math.min(100, Math.max(0, Number(extracted.globalDiscountPercent) || 0)),
@@ -343,13 +405,20 @@ export function QuoteImportModal({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[12.5px] border border-slate-200 rounded-lg p-3.5 bg-slate-50/50">
                 <div>
-                  <span className="text-slate-400 block text-[11px]">Proveedor detectado</span>
-                  <span className="font-medium text-[#1D1D1F]">
-                    {extracted.vendorName || 'Sin especificar'}
+                  <span className="text-slate-400 block text-[11px]">
+                    {matchedVendor ? 'Proveedor vinculado del directorio' : 'Proveedor detectado'}
                   </span>
-                  {extracted.vendorTaxId && (
+                  <span className="font-medium text-[#1D1D1F]">
+                    {matchedVendor?.name || extracted.vendorName || 'Sin especificar'}
+                  </span>
+                  {(matchedVendor?.taxId || extracted.vendorTaxId) && (
                     <span className="block text-[11.5px] text-slate-500 tabular-nums">
-                      {extracted.vendorTaxId}
+                      NIF: {matchedVendor?.taxId || extracted.vendorTaxId}
+                    </span>
+                  )}
+                  {matchedVendor?.phone && (
+                    <span className="block text-[11.5px] text-slate-500 tabular-nums">
+                      Tel: {matchedVendor.phone}
                     </span>
                   )}
                 </div>

@@ -695,10 +695,12 @@ export function POEditor({
       {showQuoteModal && (
         <QuoteImportModal
           mode="populate"
+          vendors={vendors}
           onClose={() => setShowQuoteModal(false)}
           onApply={(data) => {
             onChange({
               ...order,
+              vendorId: data.vendorId || order.vendorId,
               vendorName: data.vendorName || order.vendorName,
               vendorContact: data.vendorContact || order.vendorContact,
               vendorEmail: data.vendorEmail || order.vendorEmail,

@@ -115,7 +115,7 @@ export function PODocumentPreview({ order, company }: PODocumentPreviewProps) {
         </h1>
 
         {/* Metadata Strip */}
-        <div className="mt-5 flex flex-wrap items-start gap-x-14 gap-y-3 text-[12.5px]">
+        <div className="mt-5 flex flex-wrap items-start gap-x-12 gap-y-3 text-[12.5px]">
           <div>
             <p className="font-semibold text-[#1D1D1F]">Buyer:</p>
             <p className="mt-0.5 text-[#2B2B2E]">
@@ -126,6 +126,12 @@ export function PODocumentPreview({ order, company }: PODocumentPreviewProps) {
             <p className="font-semibold text-[#1D1D1F]">Fecha del pedido:</p>
             <p className="mt-0.5 text-[#2B2B2E] tabular-nums">
               {formatNumericDate(order.issueDate)}
+            </p>
+          </div>
+          <div>
+            <p className="font-semibold text-[#1D1D1F]">Llegada prevista:</p>
+            <p className="mt-0.5 text-[#2B2B2E] tabular-nums">
+              {formatNumericDate(order.deliveryDate)}
             </p>
           </div>
           {order.reference && (
@@ -141,22 +147,21 @@ export function PODocumentPreview({ order, company }: PODocumentPreviewProps) {
           <table className="w-full border-collapse text-left">
             <thead>
               <tr className="border-b border-slate-700 text-[12px] font-semibold text-[#1D1D1F]">
-                <th className="py-2 pr-3 w-[38%]">Descripción</th>
-                <th className="py-2 px-2 w-[12%]">Impuestos</th>
-                <th className="py-2 px-2 w-[16%]">Llegada prevista</th>
-                <th className="py-2 px-2 text-right w-[10%]">Ctd.</th>
-                <th className="py-2 px-2 text-right w-[12%]">
+                <th className="py-2 pr-3 w-[44%]">Descripción</th>
+                <th className="py-2 px-2 text-right w-[12%]">Ctd.</th>
+                <th className="py-2 px-2 text-right w-[15%]">
                   Precio
                   <br />
                   unitario
                 </th>
-                <th className="py-2 pl-2 text-right w-[12%]">Importe</th>
+                <th className="py-2 px-2 text-right w-[13%]">Impuestos</th>
+                <th className="py-2 pl-2 text-right w-[16%]">Importe</th>
               </tr>
             </thead>
             <tbody className="text-[12px] text-[#2B2B2E]">
               {order.items.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-8 text-center text-slate-400 border-b border-slate-200">
+                  <td colSpan={5} className="py-8 text-center text-slate-400 border-b border-slate-200">
                     Agrega artículos o servicios para completar esta orden de compra.
                   </td>
                 </tr>
@@ -174,18 +179,15 @@ export function PODocumentPreview({ order, company }: PODocumentPreviewProps) {
                         </div>
                       )}
                     </td>
-                    <td className="py-2.5 px-2 whitespace-nowrap tabular-nums">
-                      {item.taxPercent > 0 ? `IVA ${item.taxPercent}%` : 'Exento'}
-                    </td>
-                    <td className="py-2.5 px-2 tabular-nums whitespace-nowrap">
-                      {formatNumericDate(order.deliveryDate)}
-                    </td>
                     <td className="py-2.5 px-2 text-right tabular-nums whitespace-nowrap">
                       <div>{formatQuantity(item.quantity, order.currency)}</div>
                       <div className="text-[11.5px] text-[#3A3A3D]">{item.unit}</div>
                     </td>
                     <td className="py-2.5 px-2 text-right tabular-nums whitespace-nowrap">
                       {formatPlainAmount(item.unitPrice, order.currency)}
+                    </td>
+                    <td className="py-2.5 px-2 text-right whitespace-nowrap tabular-nums">
+                      {item.taxPercent > 0 ? `IVA ${item.taxPercent}%` : 'Exento'}
                     </td>
                     <td className="py-2.5 pl-2 text-right tabular-nums whitespace-nowrap text-[#1D1D1F]">
                       {formatCurrency(calculateLineSubtotal(item), order.currency)}

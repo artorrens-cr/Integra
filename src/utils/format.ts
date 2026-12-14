@@ -127,6 +127,36 @@ export function formatPONumber(prefix: string, sequence: number): string {
   return `${cleanPrefix}-${String(seq).padStart(5, '0')}`;
 }
 
+export function parsePONumberSequence(poNumber: string, prefix?: string): number | null {
+  const raw = (poNumber || '').trim();
+  const match = raw.match(/^(.*)-(\d+)$/);
+  if (!match) return null;
+  if (prefix !== undefined) {
+    const cleanExpected = (prefix || 'OC').trim().replace(/-+$/, '').toLowerCase();
+    const cleanActual = match[1].trim().replace(/-+$/, '').toLowerCase();
+    if (cleanActual !== cleanExpected) return null;
+  }
+  const num = parseInt(match[2], 10);
+  return Number.isFinite(num) && num >= 1 ? num : null;
+}
+
+export function getNextAvailableSequence(
+  prefix: string,
+  preferredStart: number,
+  existingOrders: Array<{ poNumber: string }>
+): number {
+  const used = new Set<number>();
+  for (const order of existingOrders) {
+    const seq = parsePONumberSequence(order.poNumber, prefix);
+    if (seq !== null) used.add(seq);
+  }
+  let candidate = Math.max(1, Math.floor(Number(preferredStart) || 1));
+  while (used.has(candidate)) {
+    candidate += 1;
+  }
+  return candidate;
+}
+
 export function todayISO(): string {
   const now = new Date();
   const y = now.getFullYear();

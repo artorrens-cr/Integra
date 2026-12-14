@@ -176,14 +176,18 @@ export async function seedUserWorkspace(
 export async function createOrderAndIncrementCompany(
   uid: string,
   order: PurchaseOrder,
-  companyId: string
+  companyId: string,
+  nextSequenceValue?: number
 ): Promise<void> {
   const path = `users/${uid}/orders/${order.id}`;
   try {
     const batch = writeBatch(db);
     batch.set(doc(db, `users/${uid}/orders`, order.id), sanitizeOrder(order));
     batch.update(doc(db, `users/${uid}/companies`, companyId), {
-      nextSequence: increment(1),
+      nextSequence:
+        typeof nextSequenceValue === 'number'
+          ? Math.round(clampNum(nextSequenceValue, 1, 9999999, 1))
+          : increment(1),
     });
     await batch.commit();
   } catch (error) {
@@ -285,10 +289,23 @@ export async function updateOrderStatusDoc(
   }
 }
 
-export async function deleteOrderDoc(uid: string, orderId: string): Promise<void> {
+export async function deleteOrderDoc(
+  uid: string,
+  orderId: string,
+  companySequenceRelease?: { companyId: string; nextSequence: number }
+): Promise<void> {
   const path = `users/${uid}/orders/${orderId}`;
   try {
-    await deleteDoc(doc(db, `users/${uid}/orders`, orderId));
+    if (companySequenceRelease) {
+      const batch = writeBatch(db);
+      batch.delete(doc(db, `users/${uid}/orders`, orderId));
+      batch.update(doc(db, `users/${uid}/companies`, companySequenceRelease.companyId), {
+        nextSequence: Math.round(clampNum(companySequenceRelease.nextSequence, 1, 9999999, 1)),
+      });
+      await batch.commit();
+    } else {
+      await deleteDoc(doc(db, `users/${uid}/orders`, orderId));
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }

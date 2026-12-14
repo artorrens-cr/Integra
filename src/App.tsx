@@ -49,7 +49,15 @@ import type {
   PurchaseOrder,
   Vendor,
 } from './types';
-import { addDaysISO, downloadFile, formatPONumber, generateId, todayISO } from './utils/format';
+import {
+  addDaysISO,
+  downloadFile,
+  formatPONumber,
+  generateId,
+  getNextAvailableSequence,
+  parsePONumberSequence,
+  todayISO,
+} from './utils/format';
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
@@ -240,10 +248,22 @@ export default function App() {
 
   const createOrderForCompany = (selectedCompany: CompanyProfile, presetVendor?: Vendor) => {
     const issue = todayISO();
+    const companyExistingOrders = orders.filter((o) => o.companyId === selectedCompany.id);
+    const assignedSeq = getNextAvailableSequence(
+      selectedCompany.poPrefix,
+      selectedCompany.nextSequence,
+      companyExistingOrders
+    );
+    const poNumber = formatPONumber(selectedCompany.poPrefix, assignedSeq);
+    const nextSeq = getNextAvailableSequence(selectedCompany.poPrefix, assignedSeq + 1, [
+      ...companyExistingOrders,
+      { poNumber },
+    ]);
+
     const newOrder: PurchaseOrder = {
       id: generateId(),
       companyId: selectedCompany.id,
-      poNumber: formatPONumber(selectedCompany.poPrefix, selectedCompany.nextSequence),
+      poNumber,
       status: 'borrador',
       issueDate: issue,
       deliveryDate: addDaysISO(issue, 7),
@@ -281,16 +301,14 @@ export default function App() {
 
     setOrders((prev) => [newOrder, ...prev]);
     setCompanies((prev) =>
-      prev.map((c) =>
-        c.id === selectedCompany.id ? { ...c, nextSequence: c.nextSequence + 1 } : c
-      )
+      prev.map((c) => (c.id === selectedCompany.id ? { ...c, nextSequence: nextSeq } : c))
     );
     setActiveOrderId(newOrder.id);
     setView('editor');
     setPaneMode(window.innerWidth >= 1024 ? 'dividida' : 'editar');
 
     if (user) {
-      void createOrderAndIncrementCompany(user.uid, newOrder, selectedCompany.id);
+      void createOrderAndIncrementCompany(user.uid, newOrder, selectedCompany.id, nextSeq);
     }
   };
 
@@ -321,10 +339,22 @@ export default function App() {
     const targetCompany = companies.find((c) => c.id === nextCompanyId);
     if (!targetCompany) return;
 
+    const targetExistingOrders = orders.filter((o) => o.companyId === targetCompany.id);
+    const assignedSeq = getNextAvailableSequence(
+      targetCompany.poPrefix,
+      targetCompany.nextSequence,
+      targetExistingOrders
+    );
+    const poNumber = formatPONumber(targetCompany.poPrefix, assignedSeq);
+    const nextSeq = getNextAvailableSequence(targetCompany.poPrefix, assignedSeq + 1, [
+      ...targetExistingOrders,
+      { poNumber },
+    ]);
+
     const updated: PurchaseOrder = {
       ...activeOrder,
       companyId: targetCompany.id,
-      poNumber: formatPONumber(targetCompany.poPrefix, targetCompany.nextSequence),
+      poNumber,
       shipToAddress: targetCompany.shippingAddress || targetCompany.address,
       authorizedBy: targetCompany.defaultAuthorizedBy || activeOrder.authorizedBy,
       updatedAt: new Date().toISOString(),
@@ -333,13 +363,11 @@ export default function App() {
     setSelectedCompanyId(targetCompany.id);
     setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
     setCompanies((prev) =>
-      prev.map((c) =>
-        c.id === targetCompany.id ? { ...c, nextSequence: c.nextSequence + 1 } : c
-      )
+      prev.map((c) => (c.id === targetCompany.id ? { ...c, nextSequence: nextSeq } : c))
     );
 
     if (user) {
-      void createOrderAndIncrementCompany(user.uid, updated, targetCompany.id);
+      void createOrderAndIncrementCompany(user.uid, updated, targetCompany.id, nextSeq);
     }
   };
 
@@ -349,12 +377,24 @@ export default function App() {
     const issuingCompany = companies.find((c) => c.id === source.companyId) || companies[0];
     if (!issuingCompany) return;
 
+    const companyExistingOrders = orders.filter((o) => o.companyId === issuingCompany.id);
+    const assignedSeq = getNextAvailableSequence(
+      issuingCompany.poPrefix,
+      issuingCompany.nextSequence,
+      companyExistingOrders
+    );
+    const poNumber = formatPONumber(issuingCompany.poPrefix, assignedSeq);
+    const nextSeq = getNextAvailableSequence(issuingCompany.poPrefix, assignedSeq + 1, [
+      ...companyExistingOrders,
+      { poNumber },
+    ]);
+
     const now = new Date().toISOString();
     const copy: PurchaseOrder = {
       ...source,
       id: generateId(),
       companyId: issuingCompany.id,
-      poNumber: formatPONumber(issuingCompany.poPrefix, issuingCompany.nextSequence),
+      poNumber,
       status: 'borrador',
       issueDate: todayISO(),
       items: source.items.map((item) => ({ ...item, id: generateId() })),
@@ -364,19 +404,33 @@ export default function App() {
 
     setOrders((prev) => [copy, ...prev]);
     setCompanies((prev) =>
-      prev.map((c) =>
-        c.id === issuingCompany.id ? { ...c, nextSequence: c.nextSequence + 1 } : c
-      )
+      prev.map((c) => (c.id === issuingCompany.id ? { ...c, nextSequence: nextSeq } : c))
     );
     setActiveOrderId(copy.id);
     setView('editor');
 
     if (user) {
-      void createOrderAndIncrementCompany(user.uid, copy, issuingCompany.id);
+      void createOrderAndIncrementCompany(user.uid, copy, issuingCompany.id, nextSeq);
     }
   };
 
   const handleDeleteOrder = (orderId: string) => {
+    const orderToDelete = orders.find((o) => o.id === orderId);
+    let sequenceRelease: { companyId: string; nextSequence: number } | undefined;
+
+    if (orderToDelete) {
+      const company = companies.find((c) => c.id === orderToDelete.companyId);
+      if (company) {
+        const deletedSeq = parsePONumberSequence(orderToDelete.poNumber, company.poPrefix);
+        if (deletedSeq !== null && deletedSeq < company.nextSequence) {
+          sequenceRelease = { companyId: company.id, nextSequence: deletedSeq };
+          setCompanies((prev) =>
+            prev.map((c) => (c.id === company.id ? { ...c, nextSequence: deletedSeq } : c))
+          );
+        }
+      }
+    }
+
     setOrders((prev) => {
       const next = prev.filter((o) => o.id !== orderId);
       if (activeOrderId === orderId) {
@@ -386,7 +440,7 @@ export default function App() {
       return next;
     });
     if (user) {
-      void deleteOrderDoc(user.uid, orderId);
+      void deleteOrderDoc(user.uid, orderId, sequenceRelease);
     }
   };
 
@@ -883,20 +937,34 @@ export default function App() {
         <QuoteImportModal
           mode="create"
           companies={[currentCompany]}
+          vendors={companyVendors}
           onClose={() => setQuoteCreateOpen(false)}
           onApply={(data) => {
             const targetCompany = currentCompany;
             const issue = todayISO();
+            const companyExistingOrders = orders.filter((o) => o.companyId === targetCompany.id);
+            const assignedSeq = getNextAvailableSequence(
+              targetCompany.poPrefix,
+              targetCompany.nextSequence,
+              companyExistingOrders
+            );
+            const poNumber = formatPONumber(targetCompany.poPrefix, assignedSeq);
+            const nextSeq = getNextAvailableSequence(targetCompany.poPrefix, assignedSeq + 1, [
+              ...companyExistingOrders,
+              { poNumber },
+            ]);
+
             const newOrder: PurchaseOrder = {
               id: generateId(),
               companyId: targetCompany.id,
-              poNumber: formatPONumber(targetCompany.poPrefix, targetCompany.nextSequence),
+              poNumber,
               status: 'borrador',
               issueDate: issue,
               deliveryDate: data.deliveryDate || addDaysISO(issue, 7),
               currency: data.currency || targetCompany.defaultCurrency,
               paymentTerms: data.paymentTerms || targetCompany.defaultPaymentTerms,
               reference: data.reference,
+              vendorId: data.vendorId,
               vendorName: data.vendorName,
               vendorContact: data.vendorContact,
               vendorEmail: data.vendorEmail,
@@ -916,9 +984,7 @@ export default function App() {
 
             setOrders((prev) => [newOrder, ...prev]);
             setCompanies((prev) =>
-              prev.map((c) =>
-                c.id === targetCompany.id ? { ...c, nextSequence: c.nextSequence + 1 } : c
-              )
+              prev.map((c) => (c.id === targetCompany.id ? { ...c, nextSequence: nextSeq } : c))
             );
             setActiveOrderId(newOrder.id);
             setView('editor');
@@ -926,7 +992,7 @@ export default function App() {
             setQuoteCreateOpen(false);
 
             if (user) {
-              void createOrderAndIncrementCompany(user.uid, newOrder, targetCompany.id);
+              void createOrderAndIncrementCompany(user.uid, newOrder, targetCompany.id, nextSeq);
             }
           }}
         />
