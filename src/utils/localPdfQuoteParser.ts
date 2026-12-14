@@ -16,12 +16,39 @@ interface PdfLine {
   items: PositionedItem[];
 }
 
+type NumberStyle = 'us' | 'eu';
+
 /**
- * Parse both Costa Rican/European numbers (236.239,28 / 1.500 / 2,000)
- * and US numbers (1,250.50 / 25.00).
+ * Detect whether the entire PDF document uses US format (1,234.56 / 12.00)
+ * or European/Odoo CR format (1.234,56 / 12,00).
  */
-function parseSmartNumber(raw: string): number | null {
-  const cleaned = raw.replace(/[₡$€\s]/g, '').trim();
+function detectDocumentNumberStyle(fullText: string): NumberStyle {
+  let usScore = 0;
+  let euScore = 0;
+
+  // Strongest signal: numbers with BOTH comma and dot
+  const bothMatches = fullText.match(/\d{1,3}(?:[.,]\d{3})+[.,]\d{1,5}/g) || [];
+  for (const m of bothMatches) {
+    const lastComma = m.lastIndexOf(',');
+    const lastDot = m.lastIndexOf('.');
+    if (lastDot > lastComma) usScore += 5;
+    else if (lastComma > lastDot) euScore += 5;
+  }
+
+  // Secondary signal: numbers ending in .XX (US) vs ,XX (EU)
+  const usDecimals = fullText.match(/\b\d+\.\d{2}\b/g) || [];
+  const euDecimals = fullText.match(/\b\d+,\d{2}\b/g) || [];
+  usScore += usDecimals.length;
+  euScore += euDecimals.length;
+
+  return euScore > usScore ? 'eu' : 'us';
+}
+
+/**
+ * Parse a number string using the document-wide detected style ('us' or 'eu').
+ */
+function parseSmartNumber(raw: string, style: NumberStyle): number | null {
+  const cleaned = raw.replace(/[₡¢$€\s]/g, '').trim();
   if (!cleaned || !/\d/.test(cleaned)) return null;
   if (!/^-?[\d.,]+$/.test(cleaned)) return null;
 
@@ -37,25 +64,14 @@ function parseSmartNumber(raw: string): number | null {
       // US: 1,234.56
       normalized = cleaned.replace(/,/g, '');
     }
-  } else if (lastComma > -1) {
-    const decimals = cleaned.length - lastComma - 1;
-    if (decimals === 2 || decimals === 1) {
-      // Likely decimal comma: 125,50
-      normalized = cleaned.replace(',', '.');
-    } else if (decimals === 3) {
-      // Could be 1,000 (qty=1.000 in Odoo) or 1,000 (thousands)
-      // Treat as decimal if leading digits are 1-3 and <= 999
-      normalized = cleaned.replace(',', '.');
-    } else {
-      normalized = cleaned.replace(/,/g, '');
-    }
-  } else if (lastDot > -1) {
-    const parts = cleaned.split('.');
-    const decimals = cleaned.length - lastDot - 1;
-    if (parts.length > 2 || (decimals === 3 && parts[0].length <= 3)) {
-      // Likely thousands separator: 236.239 or 1.234.567
-      normalized = cleaned.replace(/\./g, '');
-    }
+  } else if (style === 'us') {
+    // In US style documents: ',' is thousands separator, '.' is ALWAYS decimal separator!
+    // So 707.965 -> 707.965 (NOT 707965) and 230.554 -> 230.554!
+    normalized = cleaned.replace(/,/g, '');
+  } else {
+    // In EU/Odoo CR style documents: '.' is thousands separator, ',' is ALWAYS decimal separator!
+    // So 236.239,28 -> 236239.28 and 1,000 -> 1.000
+    normalized = cleaned.replace(/\./g, '').replace(',', '.');
   }
 
   const num = Number(normalized);
@@ -76,7 +92,7 @@ function isSummaryOrHeaderLine(line: string): boolean {
 
 function detectUnit(text: string): string {
   const match = text.match(
-    /\b(unidades?|unidad|und|u\.?|pzas?|piezas?|cajas?|paq(?:uetes?)?|hrs?|horas?|serv(?:icios?)?|kg|kgs|lt|lts|litros?|mts?|metros?|lotes?|lic(?:encias?)?)\b/i
+    /\b(unidades?|unidad|und|u\.?|pzas?|piezas?|cajas?|paq(?:uetes?)?|hrs?|horas?|serv(?:icios?)?|kg|kgs|kilos?|lt|lts|litros?|mts?|metros?|lotes?|lic(?:encias?)?)\b/i
   );
   if (!match) return 'Unidades';
   const raw = match[1].toLowerCase();
@@ -86,7 +102,7 @@ function detectUnit(text: string): string {
   if (raw.startsWith('paq')) return 'paq';
   if (raw.startsWith('hr') || raw.startsWith('hora')) return 'hrs';
   if (raw.startsWith('serv')) return 'serv';
-  if (raw.startsWith('kg')) return 'kg';
+  if (raw.startsWith('kg') || raw.startsWith('kilo')) return 'kg';
   if (raw.startsWith('lt') || raw.startsWith('litro')) return 'lt';
   if (raw.startsWith('mt') || raw.startsWith('metro')) return 'mts';
   if (raw.startsWith('lote')) return 'lote';
@@ -94,17 +110,21 @@ function detectUnit(text: string): string {
   return 'Unidades';
 }
 
-function detectTaxPercentFromLine(line: string, fallback: number): number {
+function detectTaxPercentFromLine(line: string, style: NumberStyle, fallback: number): number {
   const ivaMatch = line.match(/iva\s*(\d+(?:[.,]\d+)?)\s*%/i);
-  if (ivaMatch) return parseSmartNumber(ivaMatch[1]) ?? fallback;
+  if (ivaMatch) return parseSmartNumber(ivaMatch[1], style) ?? fallback;
   if (/\bexent[oa]\b/i.test(line)) return 0;
   return fallback;
 }
 
-function extractNumericTokens(line: string): { raw: string; value: number; index: number }[] {
+function extractNumericTokens(
+  line: string,
+  style: NumberStyle
+): { raw: string; value: number; index: number }[] {
   const tokens: { raw: string; value: number; index: number }[] = [];
-  // Match currency-prefixed or standalone decimal/grouped numbers, avoiding dates & percentages
-  const regex = /(?:[₡$€]\s*)?\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,3})?|(?:[₡$€]\s*)?\d+[.,]\d{1,3}/g;
+  // Match currency-prefixed or standalone decimal/grouped numbers (up to 5 decimals)
+  const regex =
+    /(?:[₡¢$€]\s*)?\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,5})?|(?:[₡¢$€]\s*)?\d+[.,]\d{1,5}/g;
   let match: RegExpExecArray | null;
   while ((match = regex.exec(line)) !== null) {
     const start = match.index;
@@ -116,7 +136,7 @@ function extractNumericTokens(line: string): { raw: string; value: number; index
     if (next === '%' || next === '/' || prev === '/' || next === ':' || prev === ':') continue;
     if (/[a-zA-Z]/.test(prev) || /[a-zA-Z]/.test(next)) continue;
 
-    const val = parseSmartNumber(match[0]);
+    const val = parseSmartNumber(match[0], style);
     if (val !== null && val > 0) {
       tokens.push({ raw: match[0], value: val, index: start });
     }
@@ -176,25 +196,28 @@ export async function extractQuoteFromLocalPDF(file: File): Promise<ExtractedQuo
     );
   }
 
+  const numberStyle = detectDocumentNumberStyle(fullText);
+
   // Detect currency
-  const hasColon = /₡|\bcrc\b|colones/i.test(fullText);
-  const hasUsd = /\busd\b|d[oó]lares|\$/i.test(fullText);
+  const hasColon = /[₡¢]|\bcrc\b|colones/i.test(fullText);
+  const hasUsd = /\busd\b|d[oó]lares/i.test(fullText);
   const currency = hasUsd && !hasColon ? 'USD' : 'CRC';
 
   // Detect default IVA percent
   const docIvaMatch = fullText.match(/iva\s*(\d+(?:[.,]\d+)?)\s*%/i);
-  const defaultTaxPercent = docIvaMatch ? (parseSmartNumber(docIvaMatch[1]) ?? 13) : 13;
+  const defaultTaxPercent = docIvaMatch ? (parseSmartNumber(docIvaMatch[1], numberStyle) ?? 13) : 13;
 
   // Detect metadata
   const emailMatch = fullText.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
-  const taxMatch =
-    fullText.match(/(?:NIF|C[eé]dula\s+jur[ií]dica|RFC|NIT|Tax\s*ID)\s*:?\s*([0-9A-Za-z-]{6,20})/i);
+  const taxMatch = fullText.match(
+    /(?:NIF|C[eé]dula\s+jur[ií]dica|RFC|NIT|Tax\s*ID)\s*:?\s*([0-9A-Za-z-]{6,20})/i
+  );
   const refMatch = fullText.match(
     /(?:Pedido\s+de\s+compra\s+n[°º]?|Cotizaci[oó]n\s*(?:#|n[°º]?|No\.?)|Presupuesto\s*(?:#|n[°º]?)|COT[- ]|OC[- ])\s*([A-Za-z0-9-]{3,24})/i
   );
   const phoneMatch = fullText.match(/(?:\+?506[\s-]?)?\b\d{4}[\s-]?\d{4}\b/);
 
-  // Try to detect vendor name (first plausible header line before "Pedido" / "Descripción")
+  // Try to detect vendor name
   let vendorName = '';
   for (const line of allLines.slice(0, 10)) {
     const t = line.text.trim();
@@ -213,33 +236,31 @@ export async function extractQuoteFromLocalPDF(file: File): Promise<ExtractedQuo
     if (isSummaryOrHeaderLine(line)) continue;
     if (/^\d{2}\/\d{2}\/\d{4}(\s+\d{2}:\d{2}(:\d{2})?)?$/.test(line.trim())) continue;
 
-    const numTokens = extractNumericTokens(line);
+    const numTokens = extractNumericTokens(line, numberStyle);
     if (numTokens.length < 2) continue;
 
-    // Require at least one monetary-looking number (usually the last 1-2 tokens)
     const last = numTokens[numTokens.length - 1];
     const prev = numTokens[numTokens.length - 2];
 
     let quantity = 1;
     let unitPrice = 0;
+    let sliceIndex = prev.index;
 
     if (numTokens.length >= 3) {
-      const qtyCandidate = numTokens[numTokens.length - 3].value;
-      const priceCandidate = prev.value;
-      const totalCandidate = last.value;
+      const qtyTok = numTokens[numTokens.length - 3];
+      quantity = qtyTok.value;
+      unitPrice = prev.value;
+      sliceIndex = qtyTok.index;
 
-      if (qtyCandidate > 0 && Math.abs(qtyCandidate * priceCandidate - totalCandidate) <= Math.max(2, totalCandidate * 0.03)) {
-        quantity = qtyCandidate;
-        unitPrice = priceCandidate;
-      } else if (priceCandidate > 0 && Math.abs(totalCandidate - priceCandidate) <= 0.05) {
-        quantity = qtyCandidate;
-        unitPrice = priceCandidate;
-      } else {
-        quantity = qtyCandidate;
-        unitPrice = priceCandidate;
+      const totalVal = last.value;
+      // Sanity check: if qty * unitPrice is off by ~1000x vs total, fix the decimal scale
+      if (quantity > 0 && totalVal > 0) {
+        const ratio = (quantity * unitPrice) / totalVal;
+        if (ratio > 900 && ratio < 1100) {
+          unitPrice = unitPrice / 1000;
+        }
       }
     } else {
-      // 2 numeric tokens: either (qty, total) or (unitPrice, total)
       if (Math.abs(prev.value - last.value) <= 0.05) {
         quantity = 1;
         unitPrice = last.value;
@@ -254,40 +275,46 @@ export async function extractQuoteFromLocalPDF(file: File): Promise<ExtractedQuo
 
     if (unitPrice <= 0) continue;
 
-    // Clean description text by taking everything before the first table metadata/number
+    // Slice description cleanly BEFORE the numeric columns (qty, unitPrice, total)
     let desc = line
+      .slice(0, sliceIndex)
       .replace(/IVA\s*\d+(?:[.,]\d+)?\s*%/gi, '')
       .replace(/\b\d{2}\/\d{2}\/\d{4}(?:\s+\d{2}:\d{2}(?::\d{2})?)?\b/g, '')
-      .replace(/[₡$€]\s*[\d.,]+/g, '')
-      .trim();
-
-    // Strip trailing numeric columns
-    desc = desc
-      .replace(/(?:\s+[\d.,]+){1,4}\s*$/, '')
-      .replace(/\s+(?:Unidades?|Und|pzas?|cajas?|paq|hrs?|serv|kg|lt|mts?|lote|lic)\s*$/i, '')
+      .replace(/!Gracias!/gi, '')
       .replace(/\s+/g, ' ')
       .trim();
 
+    if (desc.length < 2) {
+      // Fallback: strip currency/numeric tokens from full line
+      desc = line
+        .replace(/IVA\s*\d+(?:[.,]\d+)?\s*%/gi, '')
+        .replace(/\b\d{2}\/\d{2}\/\d{4}(?:\s+\d{2}:\d{2}(?::\d{2})?)?\b/g, '')
+        .replace(/[₡¢$€]\s*[\d.,]+/g, '')
+        .replace(/(?:\s+[\d.,]+){1,4}\s*$/, '')
+        .replace(/!Gracias!/gi, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
     if (desc.length < 2) continue;
 
-    // Append a short continuation description line right below (e.g., Odoo wraps long descriptions)
     let unit = detectUnit(line);
+
+    // Check short continuation line (only if it looks like a pure unit label)
     const nextLine = allLines[i + 1]?.text || '';
     if (nextLine && !isSummaryOrHeaderLine(nextLine)) {
-      const nextNums = extractNumericTokens(nextLine);
-      if (nextNums.length === 0 && nextLine.length <= 60) {
-        const nextUnitOnly = /^(unidades?|unidad|und|pzas?|piezas?|cajas?|paq(?:uetes?)?|hrs?|horas?|serv(?:icios?)?|kg|lt|lts|mts?|lote|lic)$/i.test(
+      const nextNums = extractNumericTokens(nextLine, numberStyle);
+      if (
+        nextNums.length === 0 &&
+        /^(unidades?|unidad|und|pzas?|piezas?|cajas?|paq(?:uetes?)?|hrs?|horas?|serv(?:icios?)?|kg|kgs|kilos?|lt|lts|mts?|lote|lic)$/i.test(
           nextLine.trim()
-        );
-        if (nextUnitOnly) {
-          unit = detectUnit(nextLine);
-        } else if (!/^\d{2}:\d{2}(:\d{2})?$/.test(nextLine.trim())) {
-          desc = `${desc} ${nextLine.replace(/\b\d{2}:\d{2}(:\d{2})?\b/g, '').trim()}`.trim();
-        }
+        )
+      ) {
+        unit = detectUnit(nextLine);
       }
     }
 
-    const taxPercent = detectTaxPercentFromLine(line, defaultTaxPercent);
+    const taxPercent = detectTaxPercentFromLine(line, numberStyle, defaultTaxPercent);
 
     items.push({
       sku: '',
