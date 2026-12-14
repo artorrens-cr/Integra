@@ -68,9 +68,16 @@ export function CompanySelectScreen({
     <div className="min-h-full flex flex-col bg-[#F5F6F8]">
       {/* Subtle top bar with Google Sync */}
       <header className="w-full px-6 py-4 flex items-center justify-between gap-4">
-        <span className="text-[15px] font-semibold tracking-[-0.02em] text-[#1D1D1F]">
-          Integra
-        </span>
+        <div className="flex items-center gap-2.5">
+          <img
+            src="./icon.jpg"
+            alt="Integra"
+            className="h-7 w-7 rounded-[7px] shadow-[0_1px_2px_rgba(0,0,0,0.12)]"
+          />
+          <span className="text-[15px] font-semibold tracking-[-0.02em] text-[#1D1D1F]">
+            Integra
+          </span>
+        </div>
 
         <div className="flex items-center gap-2">
           {!authReady ? (

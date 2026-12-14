@@ -579,7 +579,14 @@ export default function App() {
       >
         {/* Brand Header */}
         <div className="h-14 px-5 flex items-center justify-between border-b border-slate-200/60">
-          <span className="text-[16px] font-bold tracking-[-0.02em] text-[#1D1D1F]">Integra</span>
+          <div className="flex items-center gap-2.5">
+            <img
+              src="./icon.jpg"
+              alt="Integra"
+              className="h-6 w-6 rounded-[6px] shadow-[0_1px_2px_rgba(0,0,0,0.12)]"
+            />
+            <span className="text-[16px] font-bold tracking-[-0.02em] text-[#1D1D1F]">Integra</span>
+          </div>
           <button
             type="button"
             onClick={() => setMobileMenuOpen(false)}

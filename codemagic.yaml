@@ -20,6 +20,19 @@ workflows:
           cp electron/main.cjs build-macos/electron/main.cjs
           cp -R dist/. build-macos/dist/
 
+          # Generar icono nativo de macOS (.icns) en todas las resoluciones Retina
+          if [ -f public/icon.jpg ]; then
+            sips -s format png -z 1024 1024 public/icon.jpg --out build-macos/icon-1024.png
+            mkdir -p build-macos/Integra.iconset
+            for size in 16 32 128 256 512; do
+              sips -z $size $size build-macos/icon-1024.png --out "build-macos/Integra.iconset/icon_${size}x${size}.png"
+              double=$((size * 2))
+              sips -z $double $double build-macos/icon-1024.png --out "build-macos/Integra.iconset/icon_${size}x${size}@2x.png"
+            done
+            iconutil -c icns build-macos/Integra.iconset -o build-macos/icon.icns
+            rm -rf build-macos/Integra.iconset build-macos/icon-1024.png
+          fi
+
           # Hook ad-hoc codesign para evitar el aviso de "está dañado" en Apple Silicon
           cat > build-macos/afterPack.cjs << 'EOF'
           const { execFileSync } = require('child_process');
@@ -57,6 +70,7 @@ workflows:
               ],
               "mac": {
                 "category": "public.app-category.business",
+                "icon": "icon.icns",
                 "identity": null,
                 "hardenedRuntime": false,
                 "gatekeeperAssess": false,
