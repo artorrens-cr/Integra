@@ -1,61 +1,32 @@
 import { useRef, useState } from 'react';
-import { Check, Download, ImagePlus, Laptop, Plus, Trash2, Upload } from 'lucide-react';
+import { Check, Download, ImagePlus, Laptop, Trash2, Upload } from 'lucide-react';
 import type { AppBackup, CompanyProfile, CurrencyCode } from '../types';
-import { CURRENCY_OPTIONS, formatPONumber, generateId, PAYMENT_TERMS_OPTIONS } from '../utils/format';
+import { CURRENCY_OPTIONS, formatPONumber, PAYMENT_TERMS_OPTIONS } from '../utils/format';
 
 interface SettingsViewProps {
-  companies: CompanyProfile[];
+  company: CompanyProfile;
+  canDeleteCompany: boolean;
   onSaveCompany: (updated: CompanyProfile) => void;
-  onAddCompany: (newCompany: CompanyProfile) => void;
   onDeleteCompany: (companyId: string) => void;
   onExportBackup: () => void;
   onImportBackup: (backup: AppBackup) => void;
 }
 
 export function SettingsView({
-  companies,
+  company,
+  canDeleteCompany,
   onSaveCompany,
-  onAddCompany,
   onDeleteCompany,
   onExportBackup,
   onImportBackup,
 }: SettingsViewProps) {
-  const [selectedId, setSelectedId] = useState<string>(() => companies[0]?.id || '');
   const logoInputRef = useRef<HTMLInputElement>(null);
   const backupInputRef = useRef<HTMLInputElement>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [sequenceDraft, setSequenceDraft] = useState<string | null>(null);
 
-  const company = companies.find((c) => c.id === selectedId) || companies[0];
-
   const update = <K extends keyof CompanyProfile>(key: K, value: CompanyProfile[K]) => {
-    if (!company) return;
     onSaveCompany({ ...company, [key]: value });
-  };
-
-  const handleAddCompany = () => {
-    const idx = companies.length + 1;
-    const newCompany: CompanyProfile = {
-      id: generateId(),
-      name: `Nueva Empresa ${idx}`,
-      taxId: '',
-      email: '',
-      phone: '',
-      website: '',
-      address: '',
-      shippingAddress: '',
-      poPrefix: 'OC',
-      nextSequence: 1,
-      defaultCurrency: 'CRC',
-      defaultTaxPercent: 13,
-      defaultPaymentTerms: 'Net 30 días',
-      defaultNotes: 'Favor de incluir el número de orden de compra en la factura.',
-      defaultAuthorizedBy: 'Dirección de Compras',
-    };
-    onAddCompany(newCompany);
-    setSelectedId(newCompany.id);
-    setStatusMessage('Empresa agregada.');
-    window.setTimeout(() => setStatusMessage(null), 2200);
   };
 
   const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -97,7 +68,7 @@ export function SettingsView({
           return;
         }
         onImportBackup({ ...parsed, companies: companiesList });
-        setSelectedId(companiesList[0]?.id || '');
+        setSequenceDraft(null);
         setStatusMessage('Respaldo restaurado correctamente.');
         window.setTimeout(() => setStatusMessage(null), 3000);
       } catch {
@@ -122,53 +93,17 @@ export function SettingsView({
           </div>
         )}
 
-        {/* Company Switcher */}
-        <section className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-[15px] font-semibold text-[#1D1D1F]">Empresas emisoras</h2>
-              <p className="text-[12.5px] text-slate-500 mt-0.5">
-                Cada empresa tiene sus propios datos fiscales, logotipo y consecutivo independiente.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={handleAddCompany}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12.5px] font-medium text-[#0071E3] bg-[#0071E3]/[0.08] rounded-md hover:bg-[#0071E3]/[0.14] transition-colors whitespace-nowrap"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Agregar empresa
-            </button>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {companies.map((c) => {
-              const active = company?.id === c.id;
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => {
-                    setSelectedId(c.id);
-                    setSequenceDraft(null);
-                  }}
-                  className={`px-3.5 py-2 text-[13px] font-medium rounded-md border transition-colors whitespace-nowrap ${
-                    active
-                      ? 'bg-white border-[#0071E3] text-[#1D1D1F] shadow-sm'
-                      : 'bg-slate-100/80 border-slate-200 text-slate-600 hover:bg-white hover:text-[#1D1D1F]'
-                  }`}
-                >
-                  {c.name}{' '}
-                  <span className="text-[11.5px] text-slate-400 ml-1">({c.poPrefix})</span>
-                </button>
-              );
-            })}
-          </div>
+        {/* Active Company Heading */}
+        <section>
+          <h2 className="text-[15px] font-semibold text-[#1D1D1F]">
+            Configuración de {company.name}
+          </h2>
+          <p className="text-[12.5px] text-slate-500 mt-0.5">
+            Los cambios aquí aplican únicamente a esta empresa. Para editar otra, usa Cambiar empresa en la barra lateral.
+          </p>
         </section>
 
-        {company && (
-          <>
-            {/* Company Identity */}
+        {/* Company Identity */}
             <section className="bg-white border border-slate-200/90 rounded-lg p-5 space-y-4">
               <div className="flex items-center justify-between gap-4">
                 <div className="flex items-center gap-4">
@@ -212,14 +147,10 @@ export function SettingsView({
                   </div>
                 </div>
 
-                {companies.length > 1 && (
+                {canDeleteCompany && (
                   <button
                     type="button"
-                    onClick={() => {
-                      const next = companies.find((c) => c.id !== company.id);
-                      onDeleteCompany(company.id);
-                      if (next) setSelectedId(next.id);
-                    }}
+                    onClick={() => onDeleteCompany(company.id)}
                     className="text-[12px] font-medium text-rose-600 hover:underline whitespace-nowrap"
                   >
                     Eliminar empresa
@@ -410,8 +341,6 @@ export function SettingsView({
                 </div>
               </div>
             </section>
-          </>
-        )}
 
         {/* Local Backup */}
         <section className="space-y-3">

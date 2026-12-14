@@ -4,10 +4,8 @@ import {
   ArrowLeftRight,
   Building2,
   ChevronLeft,
-  Cloud,
   FileText,
   FileUp,
-  LogOut,
   Menu,
   Plus,
   Printer,
@@ -547,6 +545,12 @@ export default function App() {
         companies={companies}
         orderCounts={orderCountsByCompany}
         vendorCounts={vendorCountsByCompany}
+        user={user}
+        authReady={authReady}
+        syncing={syncing}
+        syncNotice={syncNotice}
+        onGoogleSignIn={handleGoogleSignIn}
+        onSignOut={handleSignOut}
         onSelectCompany={(companyId) => {
           setSelectedCompanyId(companyId);
           setActiveOrderId(null);
@@ -696,56 +700,6 @@ export default function App() {
             </div>
           </div>
         )}
-
-        {/* Google Account Sync Footer */}
-        <div className="p-3 border-t border-slate-200/70">
-          {!authReady ? (
-            <div className="text-[12px] text-slate-400 px-1 py-1">Cargando cuenta...</div>
-          ) : user ? (
-            <div className="flex items-center justify-between gap-2 px-1">
-              <div className="flex items-center gap-2 min-w-0">
-                {user.photoURL ? (
-                  <img
-                    src={user.photoURL}
-                    alt={user.displayName || 'Cuenta'}
-                    referrerPolicy="no-referrer"
-                    className="h-7 w-7 rounded-full shrink-0 border border-slate-200"
-                  />
-                ) : (
-                  <div className="h-7 w-7 rounded-full bg-[#0071E3] text-white text-[11px] font-semibold flex items-center justify-center shrink-0">
-                    {(user.email || 'U').charAt(0).toUpperCase()}
-                  </div>
-                )}
-                <div className="min-w-0">
-                  <div className="text-[11.5px] font-medium text-[#1D1D1F] truncate">
-                    {user.displayName || user.email}
-                  </div>
-                  <div className="text-[10.5px] text-slate-500 truncate">
-                    {syncing ? 'Sincronizando...' : 'Sincronizado con Google'}
-                  </div>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={handleSignOut}
-                aria-label="Cerrar sesión"
-                title="Cerrar sesión"
-                className="p-1.5 text-slate-400 hover:text-[#1D1D1F] hover:bg-black/[0.05] rounded-md shrink-0"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={handleGoogleSignIn}
-              className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-[12px] font-medium text-[#1D1D1F] bg-white border border-slate-200/90 rounded-md hover:bg-slate-50 transition-colors"
-            >
-              <Cloud className="h-3.5 w-3.5 text-[#0071E3]" />
-              Sincronizar con Google
-            </button>
-          )}
-        </div>
       </aside>
 
       {/* Main Content Shell */}
@@ -907,9 +861,9 @@ export default function App() {
 
         {view === 'configuracion' && (
           <SettingsView
-            companies={companies}
+            company={currentCompany}
+            canDeleteCompany={companies.length > 1}
             onSaveCompany={handleSaveCompany}
-            onAddCompany={handleAddCompany}
             onDeleteCompany={handleDeleteCompany}
             onExportBackup={handleExportBackup}
             onImportBackup={handleImportBackup}

@@ -40,10 +40,22 @@ function startStaticServer(distDir) {
       fs.createReadStream(filePath).pipe(res);
     });
 
-    server.on('error', reject);
-    server.listen(0, '127.0.0.1', () => {
+    let attemptedFallback = false;
+    server.on('error', (err) => {
+      if (err && err.code === 'EADDRINUSE' && !attemptedFallback) {
+        attemptedFallback = true;
+        server.listen(0, '127.0.0.1', () => {
+          const addr = server.address();
+          resolve({ server, url: `http://localhost:${addr.port}` });
+        });
+        return;
+      }
+      reject(err);
+    });
+
+    server.listen(41739, '127.0.0.1', () => {
       const addr = server.address();
-      resolve({ server, url: `http://127.0.0.1:${addr.port}` });
+      resolve({ server, url: `http://localhost:${addr.port}` });
     });
   });
 }
