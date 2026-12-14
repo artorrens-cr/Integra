@@ -155,7 +155,7 @@ export function SettingsView({
                   }`}
                 >
                   {c.name}{' '}
-                  <span className="font-mono text-[11.5px] text-slate-400 ml-1">({c.poPrefix})</span>
+                  <span className="text-[11.5px] text-slate-400 ml-1">({c.poPrefix})</span>
                 </button>
               );
             })}
@@ -239,7 +239,7 @@ export function SettingsView({
                     type="text"
                     value={company.taxId}
                     onChange={(e) => update('taxId', e.target.value)}
-                    className={`${inputClass} font-mono`}
+                    className={`${inputClass} tabular-nums`}
                   />
                 </div>
                 <div>
@@ -298,7 +298,7 @@ export function SettingsView({
                 </h2>
                 <p className="text-[12.5px] text-slate-500 mt-0.5">
                   Próximo folio (5 dígitos) para esta empresa:{' '}
-                  <span className="font-mono font-medium text-[#0071E3] tabular-nums">
+                  <span className="font-semibold text-[#0071E3] tabular-nums">
                     {formatPONumber(company.poPrefix, company.nextSequence)}
                   </span>
                 </p>
@@ -312,7 +312,7 @@ export function SettingsView({
                       value={company.poPrefix}
                       onChange={(e) => update('poPrefix', e.target.value)}
                       placeholder="OC"
-                      className={`${inputClass} font-mono`}
+                      className={inputClass}
                     />
                   </div>
                   <div>
@@ -326,7 +326,7 @@ export function SettingsView({
                       onChange={(e) =>
                         update('nextSequence', Math.max(1, Math.floor(Number(e.target.value) || 1)))
                       }
-                      className={`${inputClass} font-mono tabular-nums`}
+                      className={`${inputClass} tabular-nums`}
                     />
                   </div>
                   <div>
@@ -357,7 +357,7 @@ export function SettingsView({
                           Math.min(100, Math.max(0, Number(e.target.value) || 0))
                         )
                       }
-                      className={`${inputClass} font-mono tabular-nums`}
+                      className={`${inputClass} tabular-nums`}
                     />
                   </div>
                 </div>
@@ -394,7 +394,7 @@ export function SettingsView({
           <div>
             <h2 className="text-[15px] font-semibold text-[#1D1D1F]">Respaldo JSON</h2>
             <p className="text-[12.5px] text-slate-500 mt-0.5">
-              Exporta o restaura todas tus empresas, órdenes, proveedores y catálogo en un archivo local.
+              Exporta o restaura todas tus empresas, órdenes y proveedores en un archivo local.
             </p>
           </div>
           <div className="bg-white border border-slate-200/90 rounded-lg p-5 flex flex-wrap items-center gap-2.5">

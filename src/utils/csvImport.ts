@@ -101,7 +101,7 @@ export interface OdooImportResult {
   detectedColumns: string[];
 }
 
-export function parseOdooVendorsCSV(rawText: string): OdooImportResult {
+export function parseOdooVendorsCSV(rawText: string, companyId: string): OdooImportResult {
   const rows = parseCSVRows(rawText);
   if (rows.length < 2) {
     return { vendors: [], skippedEmpty: 0, detectedColumns: [] };
@@ -248,6 +248,7 @@ export function parseOdooVendorsCSV(rawText: string): OdooImportResult {
 
     vendors.push({
       id: generateId(),
+      companyId,
       name: name.slice(0, 200),
       contactName: contactName.slice(0, 160),
       email: email.slice(0, 200),

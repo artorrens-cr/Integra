@@ -2,7 +2,7 @@ export type POStatus = 'borrador' | 'enviada' | 'aprobada' | 'recibida' | 'cance
 
 export type CurrencyCode = 'CRC' | 'USD' | 'MXN' | 'EUR' | 'COP' | 'ARS' | 'CLP' | 'PEN';
 
-export type AppView = 'ordenes' | 'editor' | 'proveedores' | 'catalogo' | 'configuracion';
+export type AppView = 'ordenes' | 'editor' | 'proveedores' | 'configuracion';
 
 export interface LineItem {
   id: string;
@@ -17,6 +17,7 @@ export interface LineItem {
 
 export interface Vendor {
   id: string;
+  companyId: string;
   name: string;
   contactName: string;
   email: string;

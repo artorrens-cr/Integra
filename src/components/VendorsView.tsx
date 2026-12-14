@@ -1,18 +1,21 @@
 import { useMemo, useRef, useState } from 'react';
-import { Building2, Check, FilePlus2, Pencil, Plus, Search, Trash2, Upload, X } from 'lucide-react';
-import type { Vendor } from '../types';
+import { Building2, Check, Copy, FilePlus2, Pencil, Plus, Search, Trash2, Upload, X } from 'lucide-react';
+import type { CompanyProfile, Vendor } from '../types';
 import { parseOdooVendorsCSV, type OdooImportResult } from '../utils/csvImport';
 import { generateId, PAYMENT_TERMS_OPTIONS } from '../utils/format';
 
 interface VendorsViewProps {
+  activeCompany: CompanyProfile;
+  otherCompanies: CompanyProfile[];
   vendors: Vendor[];
   onSaveVendor: (vendor: Vendor) => void;
   onImportVendors: (vendors: Vendor[]) => void;
+  onCopyVendorToCompany: (vendor: Vendor, targetCompanyId: string) => void;
   onDeleteVendor: (vendorId: string) => void;
   onCreateOrderForVendor: (vendor: Vendor) => void;
 }
 
-const EMPTY_FORM: Omit<Vendor, 'id'> = {
+const EMPTY_FORM: Omit<Vendor, 'id' | 'companyId'> = {
   name: '',
   contactName: '',
   email: '',
@@ -24,16 +27,20 @@ const EMPTY_FORM: Omit<Vendor, 'id'> = {
 };
 
 export function VendorsView({
+  activeCompany,
+  otherCompanies,
   vendors,
   onSaveVendor,
   onImportVendors,
+  onCopyVendorToCompany,
   onDeleteVendor,
   onCreateOrderForVendor,
 }: VendorsViewProps) {
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<Vendor | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [form, setForm] = useState<Omit<Vendor, 'id'>>(EMPTY_FORM);
+  const [form, setForm] = useState<Omit<Vendor, 'id' | 'companyId'>>(EMPTY_FORM);
+  const [copyMenuVendorId, setCopyMenuVendorId] = useState<string | null>(null);
 
   // CSV Import state
   const csvInputRef = useRef<HTMLInputElement>(null);
@@ -117,6 +124,7 @@ export function VendorsView({
     if (!form.name.trim()) return;
     onSaveVendor({
       id: editing ? editing.id : generateId(),
+      companyId: editing ? editing.companyId : activeCompany.id,
       ...form,
       name: form.name.trim(),
     });
@@ -129,7 +137,7 @@ export function VendorsView({
     const reader = new FileReader();
     reader.onload = () => {
       const content = String(reader.result || '');
-      const result = parseOdooVendorsCSV(content);
+      const result = parseOdooVendorsCSV(content, activeCompany.id);
       if (result.vendors.length === 0) {
         setImportMessage(
           'No se detectaron contactos válidos. Asegúrate de exportar desde Odoo en formato CSV con columna Nombre.'
@@ -210,7 +218,7 @@ export function VendorsView({
             <div className="py-16 text-center px-6">
               <Building2 className="h-8 w-8 text-slate-300 mx-auto" strokeWidth={1.5} />
               <h3 className="mt-3 text-[14px] font-semibold text-[#1D1D1F]">
-                {vendors.length === 0 ? 'Sin proveedores guardados' : 'No se encontraron proveedores'}
+                {vendors.length === 0 ? `Sin proveedores en ${activeCompany.name}` : 'No se encontraron proveedores'}
               </h3>
               <p className="mt-1 text-[13px] text-slate-500">
                 Agrega proveedores manualmente o importa tu archivo CSV exportado desde Odoo.
@@ -227,7 +235,7 @@ export function VendorsView({
                     <div className="flex items-baseline gap-2.5 flex-wrap">
                       <h3 className="text-[14px] font-semibold text-[#1D1D1F]">{vendor.name}</h3>
                       {vendor.taxId && (
-                        <span className="text-[11.5px] font-mono text-slate-400 tabular-nums">
+                        <span className="text-[11.5px] text-slate-400 tabular-nums">
                           {vendor.taxId}
                         </span>
                       )}
@@ -250,6 +258,49 @@ export function VendorsView({
                       <FilePlus2 className="h-3.5 w-3.5" />
                       Nueva orden
                     </button>
+                    {otherCompanies.length > 0 && (
+                      <div className="relative">
+                        <button
+                          type="button"
+                          aria-label={`Copiar ${vendor.name} a otra empresa`}
+                          title="Copiar a otra empresa"
+                          onClick={() =>
+                            setCopyMenuVendorId(copyMenuVendorId === vendor.id ? null : vendor.id)
+                          }
+                          className="p-1.5 text-slate-400 hover:text-[#0071E3] hover:bg-[#0071E3]/[0.08] rounded-md transition-colors"
+                        >
+                          <Copy className="h-4 w-4" />
+                        </button>
+                        {copyMenuVendorId === vendor.id && (
+                          <>
+                            <div
+                              className="fixed inset-0 z-20"
+                              onClick={() => setCopyMenuVendorId(null)}
+                            />
+                            <div className="absolute right-0 top-9 z-30 w-56 bg-white border border-slate-200 rounded-lg shadow-lg py-1 text-left text-[12px]">
+                              <p className="px-3 py-1.5 text-[11px] font-medium text-slate-400 border-b border-slate-100">
+                                Copiar proveedor a…
+                              </p>
+                              {otherCompanies.map((target) => (
+                                <button
+                                  key={target.id}
+                                  type="button"
+                                  onClick={() => {
+                                    onCopyVendorToCompany(vendor, target.id);
+                                    setCopyMenuVendorId(null);
+                                    setImportMessage(`Proveedor copiado a ${target.name}.`);
+                                    window.setTimeout(() => setImportMessage(null), 2800);
+                                  }}
+                                  className="w-full px-3 py-1.5 text-left text-slate-700 hover:bg-slate-50 truncate"
+                                >
+                                  {target.name}
+                                </button>
+                              ))}
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    )}
                     <button
                       type="button"
                       aria-label={`Editar ${vendor.name}`}
@@ -323,7 +374,7 @@ export function VendorsView({
                     type="text"
                     value={form.taxId}
                     onChange={(e) => setForm({ ...form, taxId: e.target.value })}
-                    className={`${inputClass} font-mono`}
+                    className={`${inputClass} tabular-nums`}
                   />
                 </div>
                 <div>
@@ -453,7 +504,7 @@ export function VendorsView({
                       <td className="py-2 pl-5 pr-3 font-medium text-[#1D1D1F] truncate max-w-[200px]">
                         {v.name}
                       </td>
-                      <td className="py-2 px-3 font-mono text-slate-500 whitespace-nowrap">
+                      <td className="py-2 px-3 text-slate-500 whitespace-nowrap tabular-nums">
                         {v.taxId || '—'}
                       </td>
                       <td className="py-2 px-3 text-slate-600 truncate max-w-[180px]">

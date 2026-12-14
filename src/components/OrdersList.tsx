@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Copy, Download, FilePlus2, MoreHorizontal, Printer, Search, Trash2 } from 'lucide-react';
-import type { CompanyProfile, CurrencyCode, POStatus, PurchaseOrder } from '../types';
+import type { CompanyProfile, POStatus, PurchaseOrder } from '../types';
 import {
   calculatePOTotals,
   exportAllOrdersCSV,
@@ -12,8 +12,7 @@ import {
 
 interface OrdersListProps {
   orders: PurchaseOrder[];
-  companies: CompanyProfile[];
-  defaultCurrency: CurrencyCode;
+  company: CompanyProfile;
   onCreateNew: () => void;
   onOpenOrder: (orderId: string, openPreview?: boolean) => void;
   onDuplicateOrder: (orderId: string) => void;
@@ -32,8 +31,7 @@ const FILTER_OPTIONS: { value: POStatus | 'todas'; label: string }[] = [
 
 export function OrdersList({
   orders,
-  companies,
-  defaultCurrency,
+  company,
   onCreateNew,
   onOpenOrder,
   onDuplicateOrder,
@@ -42,104 +40,59 @@ export function OrdersList({
 }: OrdersListProps) {
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<POStatus | 'todas'>('todas');
-  const [companyFilter, setCompanyFilter] = useState<string>('todas');
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
 
-  const companyMap = useMemo(() => {
-    const map = new Map<string, CompanyProfile>();
-    for (const c of companies) map.set(c.id, c);
-    return map;
-  }, [companies]);
-
-  const scopedOrders = useMemo(() => {
-    if (companyFilter === 'todas') return orders;
-    return orders.filter((po) => po.companyId === companyFilter);
-  }, [orders, companyFilter]);
-
   const metrics = useMemo(() => {
-    const totalsByCurrency: Partial<Record<CurrencyCode, number>> = {};
     let draftCount = 0;
     let pendingCount = 0;
 
-    for (const po of scopedOrders) {
-      const t = calculatePOTotals(po);
-      if (po.status !== 'cancelada') {
-        totalsByCurrency[po.currency] = (totalsByCurrency[po.currency] || 0) + t.grandTotal;
-      }
+    for (const po of orders) {
       if (po.status === 'borrador') draftCount += 1;
       if (po.status === 'enviada') pendingCount += 1;
     }
 
-    const currencyEntries = Object.entries(totalsByCurrency) as [CurrencyCode, number][];
-
     return {
-      totalCount: scopedOrders.length,
-      currencyEntries,
+      totalCount: orders.length,
       draftCount,
       pendingCount,
     };
-  }, [scopedOrders]);
+  }, [orders]);
 
   const filteredOrders = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return [...scopedOrders]
+    return [...orders]
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
       .filter((po) => {
         if (statusFilter !== 'todas' && po.status !== statusFilter) return false;
         if (!q) return true;
-        const companyName = (companyMap.get(po.companyId)?.name || '').toLowerCase();
         return (
           po.poNumber.toLowerCase().includes(q) ||
           po.vendorName.toLowerCase().includes(q) ||
-          po.reference.toLowerCase().includes(q) ||
-          companyName.includes(q)
+          po.reference.toLowerCase().includes(q)
         );
       });
-  }, [scopedOrders, query, statusFilter, companyMap]);
+  }, [orders, query, statusFilter]);
 
   return (
     <div className="flex-1 overflow-y-auto px-6 lg:px-8 py-6">
       <div className="max-w-[1200px] mx-auto space-y-6">
-        {/* Clean flat KPI strip */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 border border-slate-200/90 rounded-lg bg-white divide-y lg:divide-y-0 lg:divide-x divide-slate-200/80">
+        {/* Clean flat 3-column KPI strip */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 border border-slate-200/90 rounded-lg bg-white divide-y sm:divide-y-0 sm:divide-x divide-slate-200/80">
           <div className="px-5 py-4">
             <p className="text-[12px] text-slate-500">Órdenes registradas</p>
-            <p className="mt-1 text-[22px] font-semibold tracking-[-0.02em] text-[#1D1D1F] font-mono tabular-nums">
+            <p className="mt-1 text-[22px] font-semibold tracking-[-0.02em] text-[#1D1D1F] tabular-nums">
               {metrics.totalCount}
             </p>
           </div>
           <div className="px-5 py-4">
-            <p className="text-[12px] text-slate-500">Monto activo acumulado</p>
-            {metrics.currencyEntries.length === 0 ? (
-              <p className="mt-1 text-[22px] font-semibold tracking-[-0.02em] text-[#1D1D1F] font-mono tabular-nums">
-                {formatCurrency(0, defaultCurrency)}
-              </p>
-            ) : metrics.currencyEntries.length === 1 ? (
-              <p className="mt-1 text-[22px] font-semibold tracking-[-0.02em] text-[#1D1D1F] font-mono tabular-nums">
-                {formatCurrency(metrics.currencyEntries[0][1], metrics.currencyEntries[0][0])}
-              </p>
-            ) : (
-              <div className="mt-1 space-y-0.5">
-                {metrics.currencyEntries.slice(0, 3).map(([curr, amt]) => (
-                  <p
-                    key={curr}
-                    className="text-[15px] font-semibold tracking-[-0.01em] text-[#1D1D1F] font-mono tabular-nums leading-snug"
-                  >
-                    {formatCurrency(amt, curr)} <span className="text-[11px] font-sans font-normal text-slate-400">{curr}</span>
-                  </p>
-                ))}
-              </div>
-            )}
-          </div>
-          <div className="px-5 py-4">
             <p className="text-[12px] text-slate-500">Enviadas por confirmar</p>
-            <p className="mt-1 text-[22px] font-semibold tracking-[-0.02em] text-[#1D1D1F] font-mono tabular-nums">
+            <p className="mt-1 text-[22px] font-semibold tracking-[-0.02em] text-[#1D1D1F] tabular-nums">
               {metrics.pendingCount}
             </p>
           </div>
           <div className="px-5 py-4">
             <p className="text-[12px] text-slate-500">Borradores en edición</p>
-            <p className="mt-1 text-[22px] font-semibold tracking-[-0.02em] text-[#1D1D1F] font-mono tabular-nums">
+            <p className="mt-1 text-[22px] font-semibold tracking-[-0.02em] text-[#1D1D1F] tabular-nums">
               {metrics.draftCount}
             </p>
           </div>
@@ -147,33 +100,15 @@ export function OrdersList({
 
         {/* Search & Filter Toolbar */}
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1">
-            <div className="relative flex-1 max-w-sm">
-              <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Buscar folio, empresa o proveedor..."
-                className="w-full pl-9 pr-3 py-2 text-[13px] bg-white border border-slate-200 rounded-md text-[#1D1D1F] placeholder:text-slate-400 transition-colors hover:border-slate-300"
-              />
-            </div>
-
-            {companies.length > 1 && (
-              <select
-                aria-label="Filtrar por empresa"
-                value={companyFilter}
-                onChange={(e) => setCompanyFilter(e.target.value)}
-                className="px-3 py-2 text-[12.5px] font-medium bg-white border border-slate-200 rounded-md text-[#1D1D1F] hover:border-slate-300 transition-colors"
-              >
-                <option value="todas">Todas las empresas</option>
-                {companies.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} ({c.poPrefix})
-                  </option>
-                ))}
-              </select>
-            )}
+          <div className="relative flex-1 max-w-sm">
+            <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Buscar folio, proveedor o referencia..."
+              className="w-full pl-9 pr-3 py-2 text-[13px] bg-white border border-slate-200 rounded-md text-[#1D1D1F] placeholder:text-slate-400 transition-colors hover:border-slate-300"
+            />
           </div>
 
           <div className="flex items-center gap-2 overflow-x-auto pb-1 xl:pb-0">
@@ -213,12 +148,12 @@ export function OrdersList({
             <div className="py-16 px-6 text-center">
               <FilePlus2 className="h-8 w-8 text-slate-300 mx-auto" strokeWidth={1.5} />
               <h3 className="mt-3 text-[14px] font-semibold text-[#1D1D1F]">
-                {orders.length === 0 ? 'Aún no hay órdenes de compra' : 'Sin resultados para este filtro'}
+                {orders.length === 0 ? `Aún no hay órdenes en ${company.name}` : 'Sin resultados para este filtro'}
               </h3>
               <p className="mt-1 text-[13px] text-slate-500 max-w-sm mx-auto">
                 {orders.length === 0
-                  ? 'Crea tu primera orden de compra eligiendo la empresa emisora.'
-                  : 'Prueba ajustando el texto de búsqueda, la empresa o el estado seleccionado.'}
+                  ? 'Crea tu primera orden de compra o cárgala desde una cotización.'
+                  : 'Prueba ajustando el texto de búsqueda o el estado seleccionado.'}
               </p>
               <button
                 type="button"
@@ -228,7 +163,6 @@ export function OrdersList({
                     : () => {
                         setQuery('');
                         setStatusFilter('todas');
-                        setCompanyFilter('todas');
                       }
                 }
                 className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium text-white bg-[#0071E3] rounded-md hover:bg-[#0062C4] transition-colors"
@@ -242,7 +176,6 @@ export function OrdersList({
                 <thead>
                   <tr className="border-b border-slate-200 text-[11.5px] font-medium text-slate-500 bg-slate-50/70">
                     <th className="py-2.5 pl-5 pr-3">Folio</th>
-                    <th className="py-2.5 px-3 hidden lg:table-cell">Empresa</th>
                     <th className="py-2.5 px-3">Proveedor</th>
                     <th className="py-2.5 px-3 hidden sm:table-cell">Emisión</th>
                     <th className="py-2.5 px-3 hidden md:table-cell">Entrega</th>
@@ -255,7 +188,6 @@ export function OrdersList({
                   {filteredOrders.map((po) => {
                     const totals = calculatePOTotals(po);
                     const isMenuOpen = openMenuId === po.id;
-                    const issuingCompany = companyMap.get(po.companyId) || companies[0];
                     return (
                       <tr
                         key={po.id}
@@ -263,15 +195,9 @@ export function OrdersList({
                         onClick={() => onOpenOrder(po.id)}
                       >
                         <td className="py-3 pl-5 pr-3 whitespace-nowrap">
-                          <span className="font-mono text-[12.5px] font-medium text-[#0071E3] tabular-nums">
+                          <span className="text-[12.5px] font-semibold text-[#0071E3] tabular-nums">
                             {po.poNumber}
                           </span>
-                          <div className="text-[11px] text-slate-400 lg:hidden truncate max-w-[140px]">
-                            {issuingCompany?.name || 'Empresa'}
-                          </div>
-                        </td>
-                        <td className="py-3 px-3 hidden lg:table-cell text-[12.5px] text-slate-600 max-w-[200px] truncate">
-                          {issuingCompany?.name || '—'}
                         </td>
                         <td className="py-3 px-3 min-w-[180px]">
                           <div className="font-medium text-[#1D1D1F] truncate max-w-[260px]">
@@ -303,7 +229,7 @@ export function OrdersList({
                             ))}
                           </select>
                         </td>
-                        <td className="py-3 px-3 text-right font-mono font-medium text-[#1D1D1F] tabular-nums whitespace-nowrap text-[12.5px]">
+                        <td className="py-3 px-3 text-right font-semibold text-[#1D1D1F] tabular-nums whitespace-nowrap text-[12.5px]">
                           {formatCurrency(totals.grandTotal, po.currency)}
                         </td>
                         <td

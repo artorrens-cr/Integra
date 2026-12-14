@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
 import {
+  ArrowLeftRight,
   Building2,
   ChevronLeft,
   Cloud,
@@ -8,20 +9,18 @@ import {
   FileUp,
   LogOut,
   Menu,
-  Package,
   Plus,
   Printer,
   Settings,
   X,
 } from 'lucide-react';
-import { CatalogView } from './components/CatalogView';
+import { CompanySelectScreen } from './components/CompanySelectScreen';
 import { OrdersList } from './components/OrdersList';
 import { POEditor, type EditorPaneMode } from './components/POEditor';
 import { QuoteImportModal } from './components/QuoteImportModal';
 import { SettingsView } from './components/SettingsView';
 import { VendorsView } from './components/VendorsView';
 import {
-  DEFAULT_CATALOG,
   DEFAULT_COMPANIES,
   DEFAULT_ORDERS,
   DEFAULT_VENDORS,
@@ -33,12 +32,10 @@ import {
 import { auth, googleProvider } from './firebase';
 import {
   createOrderAndIncrementCompany,
-  deleteCatalogDoc,
   deleteCompanyDoc,
   deleteOrderDoc,
   deleteVendorDoc,
   loadUserWorkspace,
-  saveCatalogDoc,
   saveCompanyDoc,
   saveOrderDoc,
   saveVendorDoc,
@@ -49,7 +46,6 @@ import {
 import type {
   AppBackup,
   AppView,
-  CatalogItem,
   CompanyProfile,
   POStatus,
   PurchaseOrder,
@@ -64,25 +60,24 @@ export default function App() {
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
 
   const [companies, setCompanies] = useState<CompanyProfile[]>(() => loadCompaniesFromStorage());
-  const [vendors, setVendors] = useState<Vendor[]>(() =>
-    loadFromStorage(STORAGE_KEYS.vendors, DEFAULT_VENDORS)
-  );
-  const [catalog, setCatalog] = useState<CatalogItem[]>(() =>
-    loadFromStorage(STORAGE_KEYS.catalog, DEFAULT_CATALOG)
-  );
+  const [vendors, setVendors] = useState<Vendor[]>(() => {
+    const loaded = loadFromStorage<Vendor[]>(STORAGE_KEYS.vendors, DEFAULT_VENDORS);
+    const fallbackId = loadCompaniesFromStorage()[0]?.id || 'comp-1';
+    return loaded.map((v) => ({ ...v, companyId: v.companyId || fallbackId }));
+  });
   const [orders, setOrders] = useState<PurchaseOrder[]>(() => {
     const loaded = loadFromStorage<PurchaseOrder[]>(STORAGE_KEYS.orders, DEFAULT_ORDERS);
-    return loaded.map((po) => ({ ...po, companyId: po.companyId || 'comp-1' }));
+    const fallbackId = loadCompaniesFromStorage()[0]?.id || 'comp-1';
+    return loaded.map((po) => ({ ...po, companyId: po.companyId || fallbackId }));
   });
 
+  // Start screen: null means user selects which company to enter
+  const [selectedCompanyId, setSelectedCompanyId] = useState<string | null>(null);
   const [view, setView] = useState<AppView>('ordenes');
-  const [activeOrderId, setActiveOrderId] = useState<string | null>(() => orders[0]?.id ?? null);
+  const [activeOrderId, setActiveOrderId] = useState<string | null>(null);
   const [paneMode, setPaneMode] = useState<EditorPaneMode>('dividida');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  // Company picker modal state when creating a new PO
-  const [pickerOpen, setPickerOpen] = useState(false);
-  const [pickerPresetVendor, setPickerPresetVendor] = useState<Vendor | undefined>(undefined);
   const [quoteCreateOpen, setQuoteCreateOpen] = useState(false);
 
   // Debounce timers for Firestore writes during live editing
@@ -102,17 +97,25 @@ export default function App() {
         if (remote.companies.length === 0) {
           // First sign-in: seed current local data into user's private Google workspace
           const seedCompanies = companies.length > 0 ? companies : DEFAULT_COMPANIES;
-          await seedUserWorkspace(nextUser.uid, seedCompanies, vendors, catalog, orders);
+          await seedUserWorkspace(nextUser.uid, seedCompanies, vendors, [], orders);
           setCompanies(seedCompanies);
         } else {
+          const fallbackCompanyId = remote.companies[0]?.id || 'comp-1';
           setCompanies(remote.companies);
-          setVendors(remote.vendors);
-          setCatalog(remote.catalog);
-          setOrders(remote.orders);
-          setActiveOrderId((prev) =>
-            prev && remote.orders.some((o) => o.id === prev)
-              ? prev
-              : remote.orders[0]?.id ?? null
+          setVendors(
+            remote.vendors.map((v) => ({
+              ...v,
+              companyId: v.companyId || fallbackCompanyId,
+            }))
+          );
+          setOrders(
+            remote.orders.map((o) => ({
+              ...o,
+              companyId: o.companyId || fallbackCompanyId,
+            }))
+          );
+          setSelectedCompanyId((prev) =>
+            prev && remote.companies.some((c) => c.id === prev) ? prev : null
           );
         }
       } catch (err) {
@@ -137,10 +140,6 @@ export default function App() {
   }, [vendors]);
 
   useEffect(() => {
-    saveToStorage(STORAGE_KEYS.catalog, catalog);
-  }, [catalog]);
-
-  useEffect(() => {
     saveToStorage(STORAGE_KEYS.orders, orders);
   }, [orders]);
 
@@ -157,15 +156,43 @@ export default function App() {
     return () => mq.removeEventListener('change', sync);
   }, [paneMode]);
 
+  const currentCompany = useMemo(() => {
+    if (!selectedCompanyId) return null;
+    return companies.find((c) => c.id === selectedCompanyId) ?? null;
+  }, [companies, selectedCompanyId]);
+
+  const companyOrders = useMemo(() => {
+    if (!selectedCompanyId) return [];
+    return orders.filter((o) => o.companyId === selectedCompanyId);
+  }, [orders, selectedCompanyId]);
+
+  const companyVendors = useMemo(() => {
+    if (!selectedCompanyId) return [];
+    return vendors.filter((v) => v.companyId === selectedCompanyId);
+  }, [vendors, selectedCompanyId]);
+
+  const orderCountsByCompany = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const o of orders) {
+      counts[o.companyId] = (counts[o.companyId] || 0) + 1;
+    }
+    return counts;
+  }, [orders]);
+
+  const vendorCountsByCompany = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const v of vendors) {
+      counts[v.companyId] = (counts[v.companyId] || 0) + 1;
+    }
+    return counts;
+  }, [vendors]);
+
   const activeOrder = useMemo(
-    () => orders.find((o) => o.id === activeOrderId) ?? null,
-    [orders, activeOrderId]
+    () => companyOrders.find((o) => o.id === activeOrderId) ?? null,
+    [companyOrders, activeOrderId]
   );
 
-  const activeCompany = useMemo(() => {
-    if (!activeOrder) return companies[0] ?? DEFAULT_COMPANIES[0];
-    return companies.find((c) => c.id === activeOrder.companyId) ?? companies[0] ?? DEFAULT_COMPANIES[0];
-  }, [activeOrder, companies]);
+  const activeCompany = currentCompany ?? companies[0] ?? DEFAULT_COMPANIES[0];
 
   const handleGoogleSignIn = async () => {
     try {
@@ -189,18 +216,11 @@ export default function App() {
 
   const requestNewOrder = (presetVendor?: Vendor) => {
     setMobileMenuOpen(false);
-    if (companies.length === 1) {
-      createOrderForCompany(companies[0], presetVendor);
-      return;
-    }
-    setPickerPresetVendor(presetVendor);
-    setPickerOpen(true);
+    if (!currentCompany) return;
+    createOrderForCompany(currentCompany, presetVendor);
   };
 
   const createOrderForCompany = (selectedCompany: CompanyProfile, presetVendor?: Vendor) => {
-    setPickerOpen(false);
-    setPickerPresetVendor(undefined);
-
     const issue = todayISO();
     const newOrder: PurchaseOrder = {
       id: generateId(),
@@ -292,6 +312,7 @@ export default function App() {
       updatedAt: new Date().toISOString(),
     };
 
+    setSelectedCompanyId(targetCompany.id);
     setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
     setCompanies((prev) =>
       prev.map((c) =>
@@ -382,6 +403,11 @@ export default function App() {
   const handleDeleteCompany = (companyId: string) => {
     if (companies.length <= 1) return;
     setCompanies((prev) => prev.filter((c) => c.id !== companyId));
+    if (selectedCompanyId === companyId) {
+      setSelectedCompanyId(null);
+      setActiveOrderId(null);
+      setView('ordenes');
+    }
     if (user) {
       void deleteCompanyDoc(user.uid, companyId);
     }
@@ -405,14 +431,30 @@ export default function App() {
     }
   };
 
-  const handleSaveVendorFromOrder = (data: Omit<Vendor, 'id'>) => {
-    const newVendor: Vendor = { id: generateId(), ...data };
+  const handleSaveVendorFromOrder = (data: Omit<Vendor, 'id' | 'companyId'>) => {
+    const newVendor: Vendor = {
+      id: generateId(),
+      companyId: activeCompany.id,
+      ...data,
+    };
     setVendors((prev) => [newVendor, ...prev]);
     if (user) {
       void saveVendorDoc(user.uid, newVendor);
     }
     if (activeOrder) {
       handleUpdateOrder({ ...activeOrder, vendorId: newVendor.id });
+    }
+  };
+
+  const handleCopyVendorToCompany = (vendor: Vendor, targetCompanyId: string) => {
+    const copy: Vendor = {
+      ...vendor,
+      id: generateId(),
+      companyId: targetCompanyId,
+    };
+    setVendors((prev) => [copy, ...prev]);
+    if (user) {
+      void saveVendorDoc(user.uid, copy);
     }
   };
 
@@ -423,30 +465,13 @@ export default function App() {
     }
   };
 
-  const handleSaveCatalogItem = (item: CatalogItem) => {
-    setCatalog((prev) => {
-      const exists = prev.some((c) => c.id === item.id);
-      return exists ? prev.map((c) => (c.id === item.id ? item : c)) : [item, ...prev];
-    });
-    if (user) {
-      void saveCatalogDoc(user.uid, item);
-    }
-  };
-
-  const handleDeleteCatalogItem = (itemId: string) => {
-    setCatalog((prev) => prev.filter((c) => c.id !== itemId));
-    if (user) {
-      void deleteCatalogDoc(user.uid, itemId);
-    }
-  };
-
   const handleExportBackup = () => {
     const payload: AppBackup = {
       version: 2,
       exportedAt: new Date().toISOString(),
       companies,
       vendors,
-      catalog,
+      catalog: [],
       orders,
     };
     downloadFile(
@@ -457,37 +482,33 @@ export default function App() {
   };
 
   const handleImportBackup = async (backup: AppBackup) => {
+    const fallbackId = backup.companies[0]?.id || 'comp-1';
     setCompanies(backup.companies);
-    if (Array.isArray(backup.vendors)) setVendors(backup.vendors);
-    if (Array.isArray(backup.catalog)) setCatalog(backup.catalog);
+    const normalizedVendors = Array.isArray(backup.vendors)
+      ? backup.vendors.map((v) => ({ ...v, companyId: v.companyId || fallbackId }))
+      : [];
+    setVendors(normalizedVendors);
     if (Array.isArray(backup.orders)) {
       const normalized = backup.orders.map((po) => ({
         ...po,
-        companyId: po.companyId || backup.companies[0]?.id || 'comp-1',
+        companyId: po.companyId || fallbackId,
       }));
       setOrders(normalized);
-      setActiveOrderId(normalized[0]?.id ?? null);
+      setActiveOrderId(null);
       if (user) {
-        await seedUserWorkspace(
-          user.uid,
-          backup.companies,
-          backup.vendors || [],
-          backup.catalog || [],
-          normalized
-        );
+        await seedUserWorkspace(user.uid, backup.companies, normalizedVendors, [], normalized);
       }
     }
   };
 
   const recentOrders = useMemo(
-    () => [...orders].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 5),
-    [orders]
+    () => [...companyOrders].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 5),
+    [companyOrders]
   );
 
   const navItems: { id: AppView; label: string; icon: typeof FileText; count?: number }[] = [
-    { id: 'ordenes', label: 'Órdenes', icon: FileText, count: orders.length },
-    { id: 'proveedores', label: 'Proveedores', icon: Building2, count: vendors.length },
-    { id: 'catalogo', label: 'Catálogo', icon: Package, count: catalog.length },
+    { id: 'ordenes', label: 'Órdenes', icon: FileText, count: companyOrders.length },
+    { id: 'proveedores', label: 'Proveedores', icon: Building2, count: companyVendors.length },
     { id: 'configuracion', label: 'Configuración', icon: Settings },
   ];
 
@@ -496,11 +517,25 @@ export default function App() {
       ? 'Órdenes de compra'
       : view === 'proveedores'
       ? 'Proveedores'
-      : view === 'catalogo'
-      ? 'Catálogo de artículos'
       : view === 'configuracion'
       ? 'Configuración'
       : activeOrder?.poNumber || 'Editor de orden';
+
+  if (!currentCompany) {
+    return (
+      <CompanySelectScreen
+        companies={companies}
+        orderCounts={orderCountsByCompany}
+        vendorCounts={vendorCountsByCompany}
+        onSelectCompany={(companyId) => {
+          setSelectedCompanyId(companyId);
+          setActiveOrderId(null);
+          setView('ordenes');
+        }}
+        onAddCompany={handleAddCompany}
+      />
+    );
+  }
 
   return (
     <div className="h-full flex bg-[#F5F6F8] text-[#1D1D1F] overflow-hidden">
@@ -528,6 +563,40 @@ export default function App() {
             aria-label="Cerrar menú"
           >
             <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Active Company Switcher */}
+        <div className="px-3.5 pt-3">
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedCompanyId(null);
+              setActiveOrderId(null);
+              setMobileMenuOpen(false);
+            }}
+            className="w-full px-2.5 py-2 rounded-lg bg-white/80 border border-slate-200/80 hover:border-[#0071E3] hover:bg-white transition-colors flex items-center justify-between gap-2 text-left"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              {currentCompany.logoDataUrl ? (
+                <img
+                  src={currentCompany.logoDataUrl}
+                  alt={currentCompany.name}
+                  className="h-7 w-7 object-contain rounded border border-slate-200 bg-white shrink-0"
+                />
+              ) : (
+                <div className="h-7 w-7 rounded bg-[#1D1D1F] text-white text-[12px] font-semibold flex items-center justify-center shrink-0">
+                  {(currentCompany.name || 'E').charAt(0).toUpperCase()}
+                </div>
+              )}
+              <div className="min-w-0">
+                <div className="text-[12.5px] font-semibold text-[#1D1D1F] truncate">
+                  {currentCompany.name}
+                </div>
+                <div className="text-[10.5px] text-slate-400">Cambiar empresa</div>
+              </div>
+            </div>
+            <ArrowLeftRight className="h-3.5 w-3.5 text-slate-400 shrink-0" />
           </button>
         </div>
 
@@ -570,7 +639,7 @@ export default function App() {
                   {item.label}
                 </span>
                 {typeof item.count === 'number' && (
-                  <span className="text-[11.5px] font-mono tabular-nums text-slate-400">
+                  <span className="text-[11.5px] tabular-nums text-slate-400">
                     {item.count}
                   </span>
                 )}
@@ -595,7 +664,7 @@ export default function App() {
                       isSelected ? 'bg-[#0071E3]/[0.1] text-[#0071E3]' : 'hover:bg-black/[0.04]'
                     }`}
                   >
-                    <div className="text-[12px] font-mono font-medium truncate tabular-nums">
+                    <div className="text-[12px] font-medium truncate tabular-nums">
                       {po.poNumber}
                     </div>
                     <div className="text-[11px] text-slate-500 truncate">
@@ -778,9 +847,8 @@ export default function App() {
         {/* Active View */}
         {view === 'ordenes' && (
           <OrdersList
-            orders={orders}
-            companies={companies}
-            defaultCurrency={companies[0]?.defaultCurrency || 'MXN'}
+            orders={companyOrders}
+            company={currentCompany}
             onCreateNew={() => requestNewOrder()}
             onOpenOrder={handleOpenOrder}
             onDuplicateOrder={handleDuplicateOrder}
@@ -794,8 +862,7 @@ export default function App() {
             order={activeOrder}
             company={activeCompany}
             companies={companies}
-            vendors={vendors}
-            catalog={catalog}
+            vendors={companyVendors}
             paneMode={paneMode}
             onChange={handleUpdateOrder}
             onSwitchCompany={handleSwitchOrderCompany}
@@ -807,21 +874,14 @@ export default function App() {
 
         {view === 'proveedores' && (
           <VendorsView
-            vendors={vendors}
+            activeCompany={currentCompany}
+            otherCompanies={companies.filter((c) => c.id !== currentCompany.id)}
+            vendors={companyVendors}
             onSaveVendor={handleSaveVendor}
             onImportVendors={handleImportVendors}
+            onCopyVendorToCompany={handleCopyVendorToCompany}
             onDeleteVendor={handleDeleteVendor}
             onCreateOrderForVendor={(vendor) => requestNewOrder(vendor)}
-          />
-        )}
-
-        {view === 'catalogo' && (
-          <CatalogView
-            catalog={catalog}
-            defaultCurrency={companies[0]?.defaultCurrency || 'MXN'}
-            defaultTaxPercent={companies[0]?.defaultTaxPercent ?? 16}
-            onSaveItem={handleSaveCatalogItem}
-            onDeleteItem={handleDeleteCatalogItem}
           />
         )}
 
@@ -837,85 +897,14 @@ export default function App() {
         )}
       </main>
 
-      {/* Company Picker Modal when creating a new PO */}
-      {pickerOpen && (
-        <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/25 backdrop-blur-[2px] p-4">
-          <div className="bg-white border border-slate-200 rounded-xl shadow-xl w-full max-w-md overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-              <div>
-                <h2 className="text-[15px] font-semibold text-[#1D1D1F]">
-                  Elegir empresa emisora
-                </h2>
-                <p className="text-[12px] text-slate-500 mt-0.5">
-                  Cada empresa lleva su propio consecutivo de órdenes.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setPickerOpen(false);
-                  setPickerPresetVendor(undefined);
-                }}
-                aria-label="Cerrar selector"
-                className="p-1 text-slate-400 hover:text-[#1D1D1F] rounded"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <div className="p-4 space-y-2.5">
-              {companies.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => createOrderForCompany(c, pickerPresetVendor)}
-                  className="w-full p-3.5 text-left border border-slate-200 rounded-lg hover:border-[#0071E3] hover:bg-[#0071E3]/[0.03] transition-colors flex items-center justify-between gap-3"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    {c.logoDataUrl ? (
-                      <img
-                        src={c.logoDataUrl}
-                        alt={c.name}
-                        className="h-9 w-9 object-contain rounded border border-slate-200 bg-white shrink-0"
-                      />
-                    ) : (
-                      <div className="h-9 w-9 rounded bg-[#1D1D1F] text-white text-[13px] font-semibold flex items-center justify-center shrink-0">
-                        {(c.name || 'E').charAt(0).toUpperCase()}
-                      </div>
-                    )}
-                    <div className="min-w-0">
-                      <div className="text-[13.5px] font-semibold text-[#1D1D1F] truncate">
-                        {c.name}
-                      </div>
-                      {c.taxId && (
-                        <div className="text-[11.5px] text-slate-500 font-mono truncate">
-                          {c.taxId}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <div className="text-[10.5px] text-slate-400">Próximo folio</div>
-                    <div className="font-mono text-[12.5px] font-medium text-[#0071E3] tabular-nums">
-                      {formatPONumber(c.poPrefix, c.nextSequence)}
-                    </div>
-                  </div>
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
       {/* Create PO from Quote PDF/Image Modal */}
       {quoteCreateOpen && (
         <QuoteImportModal
           mode="create"
-          companies={companies}
+          companies={[currentCompany]}
           onClose={() => setQuoteCreateOpen(false)}
           onApply={(data) => {
-            const targetCompany =
-              companies.find((c) => c.id === data.companyId) || companies[0];
-            if (!targetCompany) return;
-
+            const targetCompany = currentCompany;
             const issue = todayISO();
             const newOrder: PurchaseOrder = {
               id: generateId(),

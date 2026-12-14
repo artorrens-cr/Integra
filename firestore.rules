@@ -68,9 +68,10 @@ service cloud.firestore {
     function isValidVendor(data) {
       return data.keys().hasAll(['id', 'name'])
         && data.keys().hasOnly([
-          'id', 'name', 'contactName', 'email', 'phone', 'taxId', 'address', 'defaultPaymentTerms', 'notes'
+          'id', 'companyId', 'name', 'contactName', 'email', 'phone', 'taxId', 'address', 'defaultPaymentTerms', 'notes'
         ])
         && isValidId(data.id)
+        && isOptionalString(data, 'companyId', 128)
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 200
         && isOptionalString(data, 'contactName', 160)
         && isOptionalString(data, 'email', 200)

@@ -50,6 +50,7 @@ export function sanitizeCompany(c: CompanyProfile): CompanyProfile {
 export function sanitizeVendor(v: Vendor): Vendor {
   const base: Vendor = {
     id: clampStr(v.id, 128),
+    companyId: clampStr(v.companyId || 'comp-1', 128),
     name: clampStr(v.name || 'Sin nombre', 200),
     contactName: clampStr(v.contactName, 160),
     email: clampStr(v.email, 200),

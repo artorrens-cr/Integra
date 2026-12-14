@@ -38,7 +38,7 @@ export function PODocumentPreview({ order, company }: PODocumentPreviewProps) {
                 {company.name || 'Mi Empresa'}
               </h1>
               {company.taxId && (
-                <p className="text-[12px] text-slate-500 mt-0.5 font-mono tabular-nums">
+                <p className="text-[12px] text-slate-500 mt-0.5 tabular-nums">
                   ID Fiscal: {company.taxId}
                 </p>
               )}
@@ -57,7 +57,7 @@ export function PODocumentPreview({ order, company }: PODocumentPreviewProps) {
             <h2 className="text-[22px] font-semibold tracking-[-0.02em] text-[#1D1D1F] leading-none">
               Orden de compra
             </h2>
-            <p className="mt-2 font-mono text-[15px] font-medium text-[#0071E3] tabular-nums">
+            <p className="mt-2 text-[15px] font-semibold text-[#0071E3] tabular-nums">
               {order.poNumber || 'BORRADOR'}
             </p>
             <div className="mt-3 space-y-1 text-[12px] text-slate-600 tabular-nums">
@@ -90,7 +90,7 @@ export function PODocumentPreview({ order, company }: PODocumentPreviewProps) {
               <p className="text-[12px] text-slate-600 mt-1">Atención: {order.vendorContact}</p>
             )}
             {order.vendorTaxId && (
-              <p className="text-[12px] text-slate-500 mt-0.5 font-mono tabular-nums">
+              <p className="text-[12px] text-slate-500 mt-0.5 tabular-nums">
                 ID Fiscal: {order.vendorTaxId}
               </p>
             )}
@@ -120,7 +120,7 @@ export function PODocumentPreview({ order, company }: PODocumentPreviewProps) {
               </div>
               <div className="flex items-center justify-between gap-4">
                 <span className="text-slate-400">Moneda</span>
-                <span className="font-mono font-medium text-[#1D1D1F]">{order.currency}</span>
+                <span className="font-medium text-[#1D1D1F]">{order.currency}</span>
               </div>
               {order.reference && (
                 <div className="flex items-center justify-between gap-4">
@@ -155,7 +155,7 @@ export function PODocumentPreview({ order, company }: PODocumentPreviewProps) {
               ) : (
                 order.items.map((item) => (
                   <tr key={item.id} className="align-top">
-                    <td className="py-3 pr-3 font-mono text-[11.5px] text-slate-500 tabular-nums">
+                    <td className="py-3 pr-3 text-[11.5px] text-slate-500 tabular-nums">
                       {item.sku || '—'}
                     </td>
                     <td className="py-3 px-2 text-[#1D1D1F] leading-snug">
@@ -164,16 +164,16 @@ export function PODocumentPreview({ order, company }: PODocumentPreviewProps) {
                         Impuesto: {item.taxPercent}%
                       </div>
                     </td>
-                    <td className="py-3 px-2 text-right font-mono tabular-nums text-[#1D1D1F] whitespace-nowrap">
+                    <td className="py-3 px-2 text-right tabular-nums text-[#1D1D1F] whitespace-nowrap">
                       {item.quantity} <span className="text-slate-400 font-sans text-[11px]">{item.unit}</span>
                     </td>
-                    <td className="py-3 px-2 text-right font-mono tabular-nums text-[#1D1D1F] whitespace-nowrap">
+                    <td className="py-3 px-2 text-right tabular-nums text-[#1D1D1F] whitespace-nowrap">
                       {formatCurrency(item.unitPrice, order.currency)}
                     </td>
-                    <td className="py-3 px-2 text-right font-mono tabular-nums text-slate-500 whitespace-nowrap">
+                    <td className="py-3 px-2 text-right tabular-nums text-slate-500 whitespace-nowrap">
                       {item.discountPercent > 0 ? `${item.discountPercent}%` : '—'}
                     </td>
-                    <td className="py-3 pl-2 text-right font-mono font-medium tabular-nums text-[#1D1D1F] whitespace-nowrap">
+                    <td className="py-3 pl-2 text-right font-semibold tabular-nums text-[#1D1D1F] whitespace-nowrap">
                       {formatCurrency(calculateLineSubtotal(item), order.currency)}
                     </td>
                   </tr>
@@ -207,35 +207,35 @@ export function PODocumentPreview({ order, company }: PODocumentPreviewProps) {
           <div className="w-full sm:w-[260px] shrink-0 space-y-2 text-[12.5px] tabular-nums">
             <div className="flex items-center justify-between text-slate-600">
               <span>Subtotal</span>
-              <span className="font-mono text-[#1D1D1F]">
+              <span className="text-[#1D1D1F] tabular-nums">
                 {formatCurrency(totals.subtotal, order.currency)}
               </span>
             </div>
             {(totals.lineDiscounts > 0 || totals.globalDiscount > 0) && (
               <div className="flex items-center justify-between text-slate-600">
                 <span>Descuentos</span>
-                <span className="font-mono text-rose-700">
+                <span className="text-rose-700 tabular-nums">
                   −{formatCurrency(totals.lineDiscounts + totals.globalDiscount, order.currency)}
                 </span>
               </div>
             )}
             <div className="flex items-center justify-between text-slate-600">
               <span>Impuestos</span>
-              <span className="font-mono text-[#1D1D1F]">
+              <span className="text-[#1D1D1F] tabular-nums">
                 {formatCurrency(totals.taxTotal, order.currency)}
               </span>
             </div>
             {totals.shipping > 0 && (
               <div className="flex items-center justify-between text-slate-600">
                 <span>Envío / flete</span>
-                <span className="font-mono text-[#1D1D1F]">
+                <span className="text-[#1D1D1F] tabular-nums">
                   {formatCurrency(totals.shipping, order.currency)}
                 </span>
               </div>
             )}
             <div className="pt-3 mt-2 border-t border-slate-300 flex items-baseline justify-between">
               <span className="text-[13px] font-semibold text-[#1D1D1F]">Total ({order.currency})</span>
-              <span className="font-mono text-[19px] font-semibold text-[#1D1D1F]">
+              <span className="text-[19px] font-semibold text-[#1D1D1F] tabular-nums">
                 {formatCurrency(totals.grandTotal, order.currency)}
               </span>
             </div>

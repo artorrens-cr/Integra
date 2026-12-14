@@ -4,14 +4,12 @@ import {
   Copy,
   Download,
   FileUp,
-  PackagePlus,
   Plus,
   Printer,
   Trash2,
   UserPlus,
 } from 'lucide-react';
 import type {
-  CatalogItem,
   CompanyProfile,
   CurrencyCode,
   LineItem,
@@ -41,11 +39,10 @@ interface POEditorProps {
   company: CompanyProfile;
   companies: CompanyProfile[];
   vendors: Vendor[];
-  catalog: CatalogItem[];
   paneMode: EditorPaneMode;
   onChange: (updated: PurchaseOrder) => void;
   onSwitchCompany: (companyId: string) => void;
-  onSaveVendorFromOrder: (vendor: Omit<Vendor, 'id'>) => void;
+  onSaveVendorFromOrder: (vendor: Omit<Vendor, 'id' | 'companyId'>) => void;
   onDuplicate: () => void;
   onDelete: () => void;
 }
@@ -55,7 +52,6 @@ export function POEditor({
   company,
   companies,
   vendors,
-  catalog,
   paneMode,
   onChange,
   onSwitchCompany,
@@ -63,7 +59,6 @@ export function POEditor({
   onDuplicate,
   onDelete,
 }: POEditorProps) {
-  const [showCatalogPicker, setShowCatalogPicker] = useState(false);
   const [showQuoteModal, setShowQuoteModal] = useState(false);
   const [copiedSummary, setCopiedSummary] = useState(false);
   const [savedVendorNotice, setSavedVendorNotice] = useState(false);
@@ -128,24 +123,9 @@ export function POEditor({
       unit: 'pza',
       unitPrice: 0,
       discountPercent: 0,
-      taxPercent: company.defaultTaxPercent ?? 16,
+      taxPercent: company.defaultTaxPercent ?? 13,
     };
     updateField('items', [...order.items, newItem]);
-  };
-
-  const addFromCatalog = (cat: CatalogItem) => {
-    const newItem: LineItem = {
-      id: generateId(),
-      sku: cat.sku,
-      description: cat.description,
-      quantity: 1,
-      unit: cat.unit,
-      unitPrice: cat.unitPrice,
-      discountPercent: 0,
-      taxPercent: cat.taxPercent,
-    };
-    updateField('items', [...order.items, newItem]);
-    setShowCatalogPicker(false);
   };
 
   const removeLine = (id: string) => {
@@ -233,7 +213,7 @@ export function POEditor({
                     type="text"
                     value={order.poNumber}
                     onChange={(e) => updateField('poNumber', e.target.value)}
-                    className={`${inputClass} font-mono`}
+                    className={`${inputClass} tabular-nums font-medium`}
                   />
                 </div>
                 <div>
@@ -382,7 +362,7 @@ export function POEditor({
                     value={order.vendorTaxId}
                     onChange={(e) => updateField('vendorTaxId', e.target.value)}
                     placeholder="Ej. TRP1408225A1"
-                    className={`${inputClass} font-mono`}
+                    className={`${inputClass} tabular-nums`}
                   />
                 </div>
                 <div>
@@ -435,44 +415,6 @@ export function POEditor({
                     <FileUp className="h-3.5 w-3.5 text-slate-500" />
                     Leer cotización
                   </button>
-                  {catalog.length > 0 && (
-                    <div className="relative">
-                      <button
-                        type="button"
-                        onClick={() => setShowCatalogPicker((v) => !v)}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[12px] font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 transition-colors whitespace-nowrap"
-                      >
-                        <PackagePlus className="h-3.5 w-3.5 text-slate-500" />
-                        Del catálogo
-                      </button>
-                      {showCatalogPicker && (
-                        <>
-                          <div
-                            className="fixed inset-0 z-20"
-                            onClick={() => setShowCatalogPicker(false)}
-                          />
-                          <div className="absolute right-0 top-9 z-30 w-72 bg-white border border-slate-200 rounded-lg shadow-lg py-1 max-h-64 overflow-y-auto">
-                            {catalog.map((cat) => (
-                              <button
-                                key={cat.id}
-                                type="button"
-                                onClick={() => addFromCatalog(cat)}
-                                className="w-full px-3 py-2 text-left hover:bg-slate-50 transition-colors border-b border-slate-50 last:border-0"
-                              >
-                                <div className="text-[12.5px] font-medium text-[#1D1D1F] truncate">
-                                  {cat.description}
-                                </div>
-                                <div className="text-[11px] text-slate-500 flex items-center justify-between mt-0.5 font-mono tabular-nums">
-                                  <span>{cat.sku} · {cat.unit}</span>
-                                  <span>{formatCurrency(cat.unitPrice, order.currency)}</span>
-                                </div>
-                              </button>
-                            ))}
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  )}
                   <button
                     type="button"
                     onClick={addBlankLine}
@@ -487,7 +429,7 @@ export function POEditor({
               <div className="space-y-3">
                 {order.items.length === 0 ? (
                   <div className="border border-dashed border-slate-300 rounded-lg py-8 text-center text-[13px] text-slate-500">
-                    No hay partidas todavía. Agrega un artículo manual o selecciónalo desde tu catálogo.
+                    No hay partidas todavía. Agrega un artículo manual o lee una cotización.
                   </div>
                 ) : (
                   order.items.map((item, idx) => (
@@ -496,7 +438,7 @@ export function POEditor({
                       className="bg-white border border-slate-200 rounded-lg p-3 space-y-2.5"
                     >
                       <div className="flex items-start gap-2">
-                        <span className="text-[11px] font-mono text-slate-400 pt-2 w-5 shrink-0 tabular-nums">
+                        <span className="text-[11px] text-slate-400 pt-2 w-5 shrink-0 tabular-nums">
                           {idx + 1}.
                         </span>
                         <div className="flex-1 grid grid-cols-1 sm:grid-cols-4 gap-2">
@@ -507,7 +449,7 @@ export function POEditor({
                               onChange={(e) => updateLineItem(item.id, { sku: e.target.value })}
                               placeholder="SKU"
                               aria-label="Código SKU"
-                              className={`${inputClass} font-mono text-[12px]`}
+                              className={`${inputClass} text-[12px]`}
                             />
                           </div>
                           <div className="sm:col-span-3">
@@ -546,7 +488,7 @@ export function POEditor({
                                 quantity: Math.max(0, Number(e.target.value) || 0),
                               })
                             }
-                            className={`${inputClass} font-mono text-right tabular-nums text-[12px]`}
+                            className={`${inputClass} text-right tabular-nums text-[12px]`}
                           />
                         </div>
                         <div>
@@ -575,7 +517,7 @@ export function POEditor({
                                 unitPrice: Math.max(0, Number(e.target.value) || 0),
                               })
                             }
-                            className={`${inputClass} font-mono text-right tabular-nums text-[12px]`}
+                            className={`${inputClass} text-right tabular-nums text-[12px]`}
                           />
                         </div>
                         <div>
@@ -591,7 +533,7 @@ export function POEditor({
                                 discountPercent: Math.min(100, Math.max(0, Number(e.target.value) || 0)),
                               })
                             }
-                            className={`${inputClass} font-mono text-right tabular-nums text-[12px]`}
+                            className={`${inputClass} text-right tabular-nums text-[12px]`}
                           />
                         </div>
                         <div>
@@ -607,14 +549,14 @@ export function POEditor({
                                 taxPercent: Math.min(100, Math.max(0, Number(e.target.value) || 0)),
                               })
                             }
-                            className={`${inputClass} font-mono text-right tabular-nums text-[12px]`}
+                            className={`${inputClass} text-right tabular-nums text-[12px]`}
                           />
                         </div>
                       </div>
 
                       <div className="pl-7 pt-1 flex items-center justify-end text-[12px] text-slate-500">
                         <span>Importe neto:&nbsp;</span>
-                        <span className="font-mono font-medium text-[#1D1D1F] tabular-nums">
+                        <span className="font-semibold text-[#1D1D1F] tabular-nums">
                           {formatCurrency(calculateLineSubtotal(item), order.currency)}
                         </span>
                       </div>
@@ -643,7 +585,7 @@ export function POEditor({
                         Math.min(100, Math.max(0, Number(e.target.value) || 0))
                       )
                     }
-                    className={`${inputClass} font-mono tabular-nums`}
+                    className={`${inputClass} tabular-nums`}
                   />
                 </div>
                 <div>
@@ -656,7 +598,7 @@ export function POEditor({
                     onChange={(e) =>
                       updateField('shippingCost', Math.max(0, Number(e.target.value) || 0))
                     }
-                    className={`${inputClass} font-mono tabular-nums`}
+                    className={`${inputClass} tabular-nums`}
                   />
                 </div>
               </div>
@@ -723,7 +665,7 @@ export function POEditor({
               </div>
               <div className="text-right tabular-nums">
                 <p className="text-[11px] text-slate-500">Total estimado</p>
-                <p className="font-mono text-[18px] font-semibold text-[#1D1D1F]">
+                <p className="text-[18px] font-semibold text-[#1D1D1F] tabular-nums">
                   {formatCurrency(totals.grandTotal, order.currency)}
                 </p>
               </div>

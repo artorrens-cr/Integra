@@ -323,7 +323,7 @@ export function QuoteImportModal({
                     {extracted.vendorName || 'Sin especificar'}
                   </span>
                   {extracted.vendorTaxId && (
-                    <span className="block font-mono text-[11.5px] text-slate-500">
+                    <span className="block text-[11.5px] text-slate-500 tabular-nums">
                       {extracted.vendorTaxId}
                     </span>
                   )}
@@ -358,18 +358,18 @@ export function QuoteImportModal({
                           <td className="py-2 pl-3 pr-2 text-[#1D1D1F]">
                             <div className="font-medium leading-snug">{item.description}</div>
                             {item.sku && (
-                              <div className="font-mono text-[10.5px] text-slate-400">
+                              <div className="text-[10.5px] text-slate-400 tabular-nums">
                                 {item.sku}
                               </div>
                             )}
                           </td>
-                          <td className="py-2 px-2 text-right font-mono tabular-nums text-slate-700 whitespace-nowrap">
+                          <td className="py-2 px-2 text-right tabular-nums text-slate-700 whitespace-nowrap">
                             {item.quantity} {item.unit}
                           </td>
-                          <td className="py-2 px-2 text-right font-mono tabular-nums text-[#1D1D1F] whitespace-nowrap">
+                          <td className="py-2 px-2 text-right tabular-nums text-[#1D1D1F] whitespace-nowrap">
                             {formatCurrency(item.unitPrice, previewCurrency)}
                           </td>
-                          <td className="py-2 pl-2 pr-3 text-right font-mono tabular-nums text-slate-500 whitespace-nowrap">
+                          <td className="py-2 pl-2 pr-3 text-right tabular-nums text-slate-500 whitespace-nowrap">
                             {item.taxPercent}%
                           </td>
                         </tr>

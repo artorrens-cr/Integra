@@ -30,6 +30,7 @@
       "type": "object",
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "companyId": { "type": "string", "maxLength": 128 },
         "name": { "type": "string", "minLength": 1, "maxLength": 200 },
         "contactName": { "type": "string", "maxLength": 160 },
         "email": { "type": "string", "maxLength": 200 },
