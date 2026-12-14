@@ -1,0 +1,82 @@
+workflows:
+  macos-dmg:
+    name: Folio macOS Installer (.dmg)
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      node: 22
+      vars:
+        # Cambia esta URL si publicas tu app en un dominio personalizado
+        FOLIO_APP_URL: "https://ais-pre-va3sft26bbhg256gqj3bl3-334700713672.us-east1.run.app"
+    scripts:
+      - name: Prepare isolated macOS wrapper
+        script: |
+          set -e
+          rm -rf build-macos dist-electron
+          mkdir -p build-macos/electron
+          cp electron/main.cjs build-macos/electron/main.cjs
+
+          # Inyecta la URL configurada en FOLIO_APP_URL dentro de main.cjs
+          node -e "
+            const fs = require('fs');
+            const p = 'build-macos/electron/main.cjs';
+            const src = fs.readFileSync(p, 'utf8');
+            const url = process.env.FOLIO_APP_URL;
+            const out = src.replace(
+              /const APP_URL =[\s\S]*?;/,
+              'const APP_URL = ' + JSON.stringify(url) + ';'
+            );
+            fs.writeFileSync(p, out);
+          "
+
+          cat > build-macos/package.json << 'EOF'
+          {
+            "name": "folio-ordenes-compra",
+            "productName": "Folio",
+            "version": "1.0.0",
+            "description": "Generador de órdenes de compra para macOS",
+            "main": "electron/main.cjs",
+            "author": "Folio",
+            "build": {
+              "appId": "com.folio.ordenescompra",
+              "productName": "Folio",
+              "directories": {
+                "output": "../dist-electron"
+              },
+              "files": [
+                "electron/**/*"
+              ],
+              "mac": {
+                "category": "public.app-category.business",
+                "identity": null,
+                "target": [
+                  {
+                    "target": "dmg",
+                    "arch": ["arm64", "x64"]
+                  },
+                  {
+                    "target": "zip",
+                    "arch": ["arm64"]
+                  }
+                ]
+              },
+              "dmg": {
+                "title": "Instalar Folio"
+              }
+            }
+          }
+          EOF
+
+      - name: Install Electron & electron-builder
+        script: |
+          cd build-macos
+          npm install --save-dev electron electron-builder
+
+      - name: Build macOS .dmg installer
+        script: |
+          cd build-macos
+          npx electron-builder --mac --publish never
+
+    artifacts:
+      - dist-electron/*.dmg
+      - dist-electron/*.zip
