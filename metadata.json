@@ -1,0 +1,6 @@
+{
+  "name": "Folio — Órdenes de Compra",
+  "description": "Aplicación de escritorio para generar, administrar e imprimir órdenes de compra profesionales en PDF.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

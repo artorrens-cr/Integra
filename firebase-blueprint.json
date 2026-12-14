@@ -1,0 +1,111 @@
+{
+  "entities": {
+    "Company": {
+      "title": "Company",
+      "description": "Perfil de una empresa emisora con prefijo y consecutivo independiente para órdenes de compra.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "taxId": { "type": "string", "maxLength": 64 },
+        "email": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 64 },
+        "website": { "type": "string", "maxLength": 200 },
+        "address": { "type": "string", "maxLength": 400 },
+        "shippingAddress": { "type": "string", "maxLength": 400 },
+        "logoDataUrl": { "type": "string", "maxLength": 250000 },
+        "poPrefix": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "nextSequence": { "type": "number" },
+        "defaultCurrency": { "type": "string", "enum": ["CRC", "USD", "MXN", "EUR", "COP", "ARS", "CLP", "PEN"] },
+        "defaultTaxPercent": { "type": "number" },
+        "defaultPaymentTerms": { "type": "string", "maxLength": 120 },
+        "defaultNotes": { "type": "string", "maxLength": 1000 },
+        "defaultAuthorizedBy": { "type": "string", "maxLength": 160 }
+      },
+      "required": ["id", "name", "poPrefix", "nextSequence", "defaultCurrency", "defaultTaxPercent"]
+    },
+    "Vendor": {
+      "title": "Vendor",
+      "description": "Proveedor registrado en el directorio del usuario.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "contactName": { "type": "string", "maxLength": 160 },
+        "email": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 64 },
+        "taxId": { "type": "string", "maxLength": 64 },
+        "address": { "type": "string", "maxLength": 400 },
+        "defaultPaymentTerms": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 1000 }
+      },
+      "required": ["id", "name"]
+    },
+    "CatalogItem": {
+      "title": "CatalogItem",
+      "description": "Artículo o servicio reutilizable en órdenes de compra.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sku": { "type": "string", "maxLength": 64 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "unit": { "type": "string", "maxLength": 32 },
+        "unitPrice": { "type": "number" },
+        "taxPercent": { "type": "number" },
+        "category": { "type": "string", "maxLength": 100 }
+      },
+      "required": ["id", "description", "unit", "unitPrice", "taxPercent"]
+    },
+    "PurchaseOrder": {
+      "title": "PurchaseOrder",
+      "description": "Orden de compra asociada a una empresa emisora específica.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "companyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "poNumber": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "status": { "type": "string", "enum": ["borrador", "enviada", "aprobada", "recibida", "cancelada"] },
+        "issueDate": { "type": "string", "maxLength": 32 },
+        "deliveryDate": { "type": "string", "maxLength": 32 },
+        "currency": { "type": "string", "enum": ["CRC", "USD", "MXN", "EUR", "COP", "ARS", "CLP", "PEN"] },
+        "paymentTerms": { "type": "string", "maxLength": 120 },
+        "reference": { "type": "string", "maxLength": 240 },
+        "vendorId": { "type": "string", "maxLength": 128 },
+        "vendorName": { "type": "string", "maxLength": 200 },
+        "vendorContact": { "type": "string", "maxLength": 160 },
+        "vendorEmail": { "type": "string", "maxLength": 200 },
+        "vendorPhone": { "type": "string", "maxLength": 64 },
+        "vendorTaxId": { "type": "string", "maxLength": 64 },
+        "vendorAddress": { "type": "string", "maxLength": 400 },
+        "shipToAddress": { "type": "string", "maxLength": 400 },
+        "items": { "type": "array" },
+        "globalDiscountPercent": { "type": "number" },
+        "shippingCost": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 1500 },
+        "terms": { "type": "string", "maxLength": 1500 },
+        "authorizedBy": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "companyId", "poNumber", "status", "currency", "items", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/companies/{companyId}": {
+      "schema": { "$ref": "#/entities/Company" },
+      "description": "Empresas emisoras privadas del usuario autenticado."
+    },
+    "/users/{userId}/vendors/{vendorId}": {
+      "schema": { "$ref": "#/entities/Vendor" },
+      "description": "Directorio privado de proveedores del usuario autenticado."
+    },
+    "/users/{userId}/catalog/{itemId}": {
+      "schema": { "$ref": "#/entities/CatalogItem" },
+      "description": "Catálogo privado de artículos y servicios del usuario autenticado."
+    },
+    "/users/{userId}/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/PurchaseOrder" },
+      "description": "Órdenes de compra privadas del usuario autenticado."
+    }
+  }
+}

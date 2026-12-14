@@ -1,0 +1,165 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isSignedIn()
+        && request.auth.uid == userId
+        && request.auth.token.email_verified == true;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidCurrency(val) {
+      return val is string && val in ['CRC', 'USD', 'MXN', 'EUR', 'COP', 'ARS', 'CLP', 'PEN'];
+    }
+
+    function isValidPOStatus(val) {
+      return val is string && val in ['borrador', 'enviada', 'aprobada', 'recibida', 'cancelada'];
+    }
+
+    function isValidCompany(data) {
+      return data.keys().hasAll(['id', 'name', 'poPrefix', 'nextSequence', 'defaultCurrency', 'defaultTaxPercent'])
+        && data.keys().hasOnly([
+          'id', 'name', 'taxId', 'email', 'phone', 'website', 'address', 'shippingAddress',
+          'logoDataUrl', 'poPrefix', 'nextSequence', 'defaultCurrency', 'defaultTaxPercent',
+          'defaultPaymentTerms', 'defaultNotes', 'defaultAuthorizedBy'
+        ])
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 200
+        && data.poPrefix is string && data.poPrefix.size() >= 1 && data.poPrefix.size() <= 24
+        && data.nextSequence is number && data.nextSequence >= 1 && data.nextSequence <= 9999999
+        && isValidCurrency(data.defaultCurrency)
+        && data.defaultTaxPercent is number && data.defaultTaxPercent >= 0 && data.defaultTaxPercent <= 100
+        && isOptionalString(data, 'taxId', 64)
+        && isOptionalString(data, 'email', 200)
+        && isOptionalString(data, 'phone', 64)
+        && isOptionalString(data, 'website', 200)
+        && isOptionalString(data, 'address', 400)
+        && isOptionalString(data, 'shippingAddress', 400)
+        && isOptionalString(data, 'logoDataUrl', 250000)
+        && isOptionalString(data, 'defaultPaymentTerms', 120)
+        && isOptionalString(data, 'defaultNotes', 1000)
+        && isOptionalString(data, 'defaultAuthorizedBy', 160);
+    }
+
+    function isValidVendor(data) {
+      return data.keys().hasAll(['id', 'name'])
+        && data.keys().hasOnly([
+          'id', 'name', 'contactName', 'email', 'phone', 'taxId', 'address', 'defaultPaymentTerms', 'notes'
+        ])
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 200
+        && isOptionalString(data, 'contactName', 160)
+        && isOptionalString(data, 'email', 200)
+        && isOptionalString(data, 'phone', 64)
+        && isOptionalString(data, 'taxId', 64)
+        && isOptionalString(data, 'address', 400)
+        && isOptionalString(data, 'defaultPaymentTerms', 120)
+        && isOptionalString(data, 'notes', 1000);
+    }
+
+    function isValidCatalogItem(data) {
+      return data.keys().hasAll(['id', 'description', 'unit', 'unitPrice', 'taxPercent'])
+        && data.keys().hasOnly(['id', 'sku', 'description', 'unit', 'unitPrice', 'taxPercent', 'category'])
+        && isValidId(data.id)
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 300
+        && data.unit is string && data.unit.size() <= 32
+        && data.unitPrice is number && data.unitPrice >= 0 && data.unitPrice <= 1000000000
+        && data.taxPercent is number && data.taxPercent >= 0 && data.taxPercent <= 100
+        && isOptionalString(data, 'sku', 64)
+        && isOptionalString(data, 'category', 100);
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll(['id', 'companyId', 'poNumber', 'status', 'currency', 'items', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'companyId', 'poNumber', 'status', 'issueDate', 'deliveryDate', 'currency',
+          'paymentTerms', 'reference', 'vendorId', 'vendorName', 'vendorContact', 'vendorEmail',
+          'vendorPhone', 'vendorTaxId', 'vendorAddress', 'shipToAddress', 'items',
+          'globalDiscountPercent', 'shippingCost', 'notes', 'terms', 'authorizedBy',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.companyId)
+        && data.poNumber is string && data.poNumber.size() >= 1 && data.poNumber.size() <= 64
+        && isValidPOStatus(data.status)
+        && isValidCurrency(data.currency)
+        && data.items is list && data.items.size() <= 100
+        && (data.items.size() == 0 || data.items[0] is map)
+        && isOptionalString(data, 'issueDate', 32)
+        && isOptionalString(data, 'deliveryDate', 32)
+        && isOptionalString(data, 'paymentTerms', 120)
+        && isOptionalString(data, 'reference', 240)
+        && isOptionalString(data, 'vendorId', 128)
+        && isOptionalString(data, 'vendorName', 200)
+        && isOptionalString(data, 'vendorContact', 160)
+        && isOptionalString(data, 'vendorEmail', 200)
+        && isOptionalString(data, 'vendorPhone', 64)
+        && isOptionalString(data, 'vendorTaxId', 64)
+        && isOptionalString(data, 'vendorAddress', 400)
+        && isOptionalString(data, 'shipToAddress', 400)
+        && (!( 'globalDiscountPercent' in data ) || (data.globalDiscountPercent is number && data.globalDiscountPercent >= 0 && data.globalDiscountPercent <= 100))
+        && (!( 'shippingCost' in data ) || (data.shippingCost is number && data.shippingCost >= 0 && data.shippingCost <= 1000000000))
+        && isOptionalString(data, 'notes', 1500)
+        && isOptionalString(data, 'terms', 1500)
+        && isOptionalString(data, 'authorizedBy', 160)
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    match /users/{userId}/companies/{companyId} {
+      allow list: if isVerifiedOwner(userId);
+      allow get: if isVerifiedOwner(userId) && isValidId(companyId);
+      allow create: if isVerifiedOwner(userId) && isValidId(companyId) && isValidCompany(incoming()) && incoming().id == companyId;
+      allow update: if isVerifiedOwner(userId) && isValidId(companyId) && isValidCompany(incoming()) && incoming().id == existing().id;
+      allow delete: if isVerifiedOwner(userId) && isValidId(companyId);
+    }
+
+    match /users/{userId}/vendors/{vendorId} {
+      allow list: if isVerifiedOwner(userId);
+      allow get: if isVerifiedOwner(userId) && isValidId(vendorId);
+      allow create: if isVerifiedOwner(userId) && isValidId(vendorId) && isValidVendor(incoming()) && incoming().id == vendorId;
+      allow update: if isVerifiedOwner(userId) && isValidId(vendorId) && isValidVendor(incoming()) && incoming().id == existing().id;
+      allow delete: if isVerifiedOwner(userId) && isValidId(vendorId);
+    }
+
+    match /users/{userId}/catalog/{itemId} {
+      allow list: if isVerifiedOwner(userId);
+      allow get: if isVerifiedOwner(userId) && isValidId(itemId);
+      allow create: if isVerifiedOwner(userId) && isValidId(itemId) && isValidCatalogItem(incoming()) && incoming().id == itemId;
+      allow update: if isVerifiedOwner(userId) && isValidId(itemId) && isValidCatalogItem(incoming()) && incoming().id == existing().id;
+      allow delete: if isVerifiedOwner(userId) && isValidId(itemId);
+    }
+
+    match /users/{userId}/orders/{orderId} {
+      allow list: if isVerifiedOwner(userId);
+      allow get: if isVerifiedOwner(userId) && isValidId(orderId);
+      allow create: if isVerifiedOwner(userId) && isValidId(orderId) && isValidOrder(incoming()) && incoming().id == orderId;
+      allow update: if isVerifiedOwner(userId) && isValidId(orderId) && isValidOrder(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt;
+      allow delete: if isVerifiedOwner(userId) && isValidId(orderId);
+    }
+  }
+}
