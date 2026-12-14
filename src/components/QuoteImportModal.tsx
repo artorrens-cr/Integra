@@ -110,6 +110,13 @@ export function QuoteImportModal({
         }),
       });
 
+      const contentType = response.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        throw new Error(
+          'La lectura automática de PDF/imágenes requiere conexión al servidor web de Integra (no está disponible en modo local sin servidor).'
+        );
+      }
+
       const payload = (await response.json()) as { data?: ExtractedQuoteData; error?: string };
       if (!response.ok || !payload.data) {
         throw new Error(payload.error || 'No se pudieron extraer los datos del documento.');
