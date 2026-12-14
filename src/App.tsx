@@ -198,9 +198,29 @@ export default function App() {
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
-      console.error('Google Sign-In error:', err);
-      setSyncNotice('Inicio de sesión cancelado.');
-      window.setTimeout(() => setSyncNotice(null), 3000);
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code || '')
+          : '';
+      console.error('Google Sign-In error:', code, err);
+
+      let message = 'No se pudo iniciar sesión con Google.';
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        message = 'La ventana de Google se cerró antes de completar el acceso.';
+      } else if (code === 'auth/popup-blocked') {
+        message = 'El navegador bloqueó la ventana de Google. Permite ventanas emergentes e intenta de nuevo.';
+      } else if (code === 'auth/unauthorized-domain') {
+        message = `El dominio "${window.location.hostname}" no está autorizado en Firebase Auth para iniciar sesión con Google.`;
+      } else if (code === 'auth/operation-not-allowed') {
+        message = 'El inicio de sesión con Google no está habilitado en Firebase.';
+      } else if (code === 'auth/network-request-failed') {
+        message = 'Error de conexión al intentar conectar con Google.';
+      } else if (code) {
+        message = `No se pudo iniciar sesión con Google (${code}).`;
+      }
+
+      setSyncNotice(message);
+      window.setTimeout(() => setSyncNotice(null), 7000);
     }
   };
 

@@ -24,6 +24,7 @@ export function SettingsView({
   const logoInputRef = useRef<HTMLInputElement>(null);
   const backupInputRef = useRef<HTMLInputElement>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [sequenceDraft, setSequenceDraft] = useState<string | null>(null);
 
   const company = companies.find((c) => c.id === selectedId) || companies[0];
 
@@ -147,7 +148,10 @@ export function SettingsView({
                 <button
                   key={c.id}
                   type="button"
-                  onClick={() => setSelectedId(c.id)}
+                  onClick={() => {
+                    setSelectedId(c.id);
+                    setSequenceDraft(null);
+                  }}
                   className={`px-3.5 py-2 text-[13px] font-medium rounded-md border transition-colors whitespace-nowrap ${
                     active
                       ? 'bg-white border-[#0071E3] text-[#1D1D1F] shadow-sm'
@@ -318,14 +322,34 @@ export function SettingsView({
                   <div>
                     <label className={labelClass}>Siguiente consecutivo</label>
                     <input
-                      type="number"
-                      min="1"
-                      max="9999999"
-                      step="1"
-                      value={company.nextSequence}
-                      onChange={(e) =>
-                        update('nextSequence', Math.max(1, Math.floor(Number(e.target.value) || 1)))
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={7}
+                      value={
+                        sequenceDraft !== null
+                          ? sequenceDraft
+                          : String(company.nextSequence).padStart(5, '0')
                       }
+                      onFocus={() =>
+                        setSequenceDraft(String(company.nextSequence).padStart(5, '0'))
+                      }
+                      onChange={(e) => {
+                        const digits = e.target.value.replace(/\D/g, '').slice(0, 7);
+                        setSequenceDraft(digits);
+                        const parsed = parseInt(digits, 10);
+                        if (Number.isFinite(parsed) && parsed >= 1) {
+                          update('nextSequence', Math.min(9999999, parsed));
+                        }
+                      }}
+                      onBlur={() => {
+                        if (sequenceDraft !== null) {
+                          const parsed = parseInt(sequenceDraft, 10);
+                          const normalized = Number.isFinite(parsed) && parsed >= 1 ? Math.min(9999999, parsed) : 1;
+                          update('nextSequence', normalized);
+                        }
+                        setSequenceDraft(null);
+                      }}
+                      placeholder="00001"
                       className={`${inputClass} tabular-nums`}
                     />
                   </div>
