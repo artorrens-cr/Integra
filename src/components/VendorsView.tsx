@@ -51,17 +51,29 @@ export function VendorsView({
   const [skipDuplicates, setSkipDuplicates] = useState(true);
   const [importMessage, setImportMessage] = useState<string | null>(null);
 
+  const PAGE_SIZE = 50;
+  const [page, setPage] = useState(1);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return vendors;
-    return vendors.filter(
-      (v) =>
-        v.name.toLowerCase().includes(q) ||
-        v.contactName.toLowerCase().includes(q) ||
-        v.email.toLowerCase().includes(q) ||
-        v.taxId.toLowerCase().includes(q)
-    );
+    const list = !q
+      ? vendors
+      : vendors.filter(
+          (v) =>
+            v.name.toLowerCase().includes(q) ||
+            v.contactName.toLowerCase().includes(q) ||
+            v.email.toLowerCase().includes(q) ||
+            v.taxId.toLowerCase().includes(q)
+        );
+    return [...list].sort((a, b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' }));
   }, [vendors, query]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paginated = useMemo(() => {
+    const start = (safePage - 1) * PAGE_SIZE;
+    return filtered.slice(start, start + PAGE_SIZE);
+  }, [filtered, safePage]);
 
   const existingKeys = useMemo(() => {
     const names = new Set<string>();
@@ -165,8 +177,8 @@ export function VendorsView({
     'w-full px-3 py-2 text-[13px] bg-white border border-slate-200 rounded-md text-[#1D1D1F] placeholder:text-slate-400 hover:border-slate-300';
 
   return (
-    <div className="flex-1 overflow-y-auto px-6 lg:px-8 py-6">
-      <div className="max-w-[1100px] mx-auto space-y-5">
+    <div className="flex-1 min-h-0 overflow-y-auto px-6 lg:px-8 py-6">
+      <div className="max-w-[1100px] mx-auto space-y-5 pb-10">
         {importMessage && (
           <div className="flex items-center gap-2 px-4 py-2.5 bg-slate-900 text-white text-[13px] rounded-lg">
             <Check className="h-4 w-4 text-emerald-400 shrink-0" />
@@ -180,7 +192,10 @@ export function VendorsView({
             <input
               type="text"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setPage(1);
+              }}
               placeholder="Buscar proveedor, contacto o ID fiscal..."
               className="w-full pl-9 pr-3 py-2 text-[13px] bg-white border border-slate-200 rounded-md text-[#1D1D1F] placeholder:text-slate-400"
             />
@@ -213,7 +228,7 @@ export function VendorsView({
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200/90 rounded-lg overflow-hidden">
+        <div className="bg-white border border-slate-200/90 rounded-lg">
           {filtered.length === 0 ? (
             <div className="py-16 text-center px-6">
               <Building2 className="h-8 w-8 text-slate-300 mx-auto" strokeWidth={1.5} />
@@ -225,12 +240,13 @@ export function VendorsView({
               </p>
             </div>
           ) : (
-            <div className="divide-y divide-slate-100">
-              {filtered.map((vendor) => (
-                <div
-                  key={vendor.id}
-                  className="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-slate-50/70 transition-colors"
-                >
+            <>
+              <div className="divide-y divide-slate-100">
+                {paginated.map((vendor) => (
+                  <div
+                    key={vendor.id}
+                    className="px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70 transition-colors"
+                  >
                   <div className="min-w-0">
                     <div className="flex items-baseline gap-2.5 flex-wrap">
                       <h3 className="text-[14px] font-semibold text-[#1D1D1F]">{vendor.name}</h3>
@@ -319,8 +335,44 @@ export function VendorsView({
                     </button>
                   </div>
                 </div>
-              ))}
-            </div>
+                ))}
+              </div>
+
+              {/* Pagination Footer */}
+              <div className="px-5 py-3 border-t border-slate-100 bg-slate-50/60 flex flex-wrap items-center justify-between gap-3 text-[12px] text-slate-500 rounded-b-lg tabular-nums">
+                <span>
+                  Mostrando{' '}
+                  <strong className="text-[#1D1D1F]">
+                    {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, filtered.length)}
+                  </strong>{' '}
+                  de <strong className="text-[#1D1D1F]">{filtered.length}</strong>{' '}
+                  {filtered.length === 1 ? 'proveedor' : 'proveedores'}
+                </span>
+                {totalPages > 1 && (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={safePage <= 1}
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                      className="px-2.5 py-1 text-[12px] font-medium text-[#1D1D1F] bg-white border border-slate-200 rounded-md hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      Anterior
+                    </button>
+                    <span>
+                      Página {safePage} de {totalPages}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={safePage >= totalPages}
+                      onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                      className="px-2.5 py-1 text-[12px] font-medium text-[#1D1D1F] bg-white border border-slate-200 rounded-md hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      Siguiente
+                    </button>
+                  </div>
+                )}
+              </div>
+            </>
           )}
         </div>
       </div>

@@ -40,7 +40,7 @@ export function OrdersList({
 }: OrdersListProps) {
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<POStatus | 'todas'>('todas');
-  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [openMenu, setOpenMenu] = useState<{ id: string; top: number; left: number } | null>(null);
 
   const metrics = useMemo(() => {
     let draftCount = 0;
@@ -187,7 +187,7 @@ export function OrdersList({
                 <tbody className="divide-y divide-slate-100 text-[13px]">
                   {filteredOrders.map((po) => {
                     const totals = calculatePOTotals(po);
-                    const isMenuOpen = openMenuId === po.id;
+                    const isMenuOpen = openMenu?.id === po.id;
                     return (
                       <tr
                         key={po.id}
@@ -233,62 +233,31 @@ export function OrdersList({
                           {formatCurrency(totals.grandTotal, po.currency)}
                         </td>
                         <td
-                          className="py-3 pl-2 pr-4 text-right relative"
+                          className="py-3 pl-2 pr-4 text-right"
                           onClick={(e) => e.stopPropagation()}
                         >
                           <button
                             type="button"
                             aria-label="Más acciones"
-                            onClick={() => setOpenMenuId(isMenuOpen ? null : po.id)}
+                            onClick={(e) => {
+                              if (isMenuOpen) {
+                                setOpenMenu(null);
+                                return;
+                              }
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              const menuWidth = 176;
+                              const menuHeight = 128;
+                              const openUp = window.innerHeight - rect.bottom < menuHeight + 12;
+                              setOpenMenu({
+                                id: po.id,
+                                top: openUp ? rect.top - menuHeight - 4 : rect.bottom + 4,
+                                left: Math.max(8, Math.min(window.innerWidth - menuWidth - 8, rect.right - menuWidth)),
+                              });
+                            }}
                             className="p-1.5 rounded-md text-slate-400 hover:text-[#1D1D1F] hover:bg-slate-200/60 transition-colors"
                           >
                             <MoreHorizontal className="h-4 w-4" />
                           </button>
-
-                          {isMenuOpen && (
-                            <>
-                              <div
-                                className="fixed inset-0 z-20"
-                                onClick={() => setOpenMenuId(null)}
-                              />
-                              <div className="absolute right-4 top-10 z-30 w-44 bg-white border border-slate-200 rounded-lg shadow-lg py-1 text-left text-[12.5px]">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setOpenMenuId(null);
-                                    onOpenOrder(po.id, true);
-                                  }}
-                                  className="w-full px-3 py-1.5 flex items-center gap-2 text-slate-700 hover:bg-slate-50"
-                                >
-                                  <Printer className="h-3.5 w-3.5 text-slate-400" />
-                                  Vista previa / PDF
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setOpenMenuId(null);
-                                    onDuplicateOrder(po.id);
-                                  }}
-                                  className="w-full px-3 py-1.5 flex items-center gap-2 text-slate-700 hover:bg-slate-50"
-                                >
-                                  <Copy className="h-3.5 w-3.5 text-slate-400" />
-                                  Duplicar orden
-                                </button>
-                                <div className="my-1 border-t border-slate-100" />
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setOpenMenuId(null);
-                                    onDeleteOrder(po.id);
-                                  }}
-                                  className="w-full px-3 py-1.5 flex items-center gap-2 text-rose-600 hover:bg-rose-50"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                  Eliminar
-                                </button>
-                              </div>
-                            </>
-                          )}
                         </td>
                       </tr>
                     );
@@ -299,6 +268,58 @@ export function OrdersList({
           )}
         </div>
       </div>
+
+      {/* Fixed Action Menu Portal-style Overlay (never clipped by table overflow) */}
+      {openMenu && (
+        <>
+          <div
+            className="fixed inset-0 z-40"
+            onClick={() => setOpenMenu(null)}
+          />
+          <div
+            style={{ top: openMenu.top, left: openMenu.left }}
+            className="fixed z-50 w-44 bg-white border border-slate-200 rounded-lg shadow-xl py-1 text-left text-[12.5px]"
+          >
+            <button
+              type="button"
+              onClick={() => {
+                const id = openMenu.id;
+                setOpenMenu(null);
+                onOpenOrder(id, true);
+              }}
+              className="w-full px-3 py-1.5 flex items-center gap-2 text-slate-700 hover:bg-slate-50"
+            >
+              <Printer className="h-3.5 w-3.5 text-slate-400" />
+              Vista previa / PDF
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const id = openMenu.id;
+                setOpenMenu(null);
+                onDuplicateOrder(id);
+              }}
+              className="w-full px-3 py-1.5 flex items-center gap-2 text-slate-700 hover:bg-slate-50"
+            >
+              <Copy className="h-3.5 w-3.5 text-slate-400" />
+              Duplicar orden
+            </button>
+            <div className="my-1 border-t border-slate-100" />
+            <button
+              type="button"
+              onClick={() => {
+                const id = openMenu.id;
+                setOpenMenu(null);
+                onDeleteOrder(id);
+              }}
+              className="w-full px-3 py-1.5 flex items-center gap-2 text-rose-600 hover:bg-rose-50"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Eliminar
+            </button>
+          </div>
+        </>
+      )}
     </div>
   );
 }

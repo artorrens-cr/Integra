@@ -129,9 +129,9 @@ export async function loadUserWorkspace(uid: string): Promise<{
   try {
     const [companiesSnap, vendorsSnap, catalogSnap, ordersSnap] = await Promise.all([
       getDocs(query(collection(db, `${basePath}/companies`), limit(50))),
-      getDocs(query(collection(db, `${basePath}/vendors`), limit(200))),
-      getDocs(query(collection(db, `${basePath}/catalog`), limit(300))),
-      getDocs(query(collection(db, `${basePath}/orders`), limit(300))),
+      getDocs(query(collection(db, `${basePath}/vendors`), limit(5000))),
+      getDocs(query(collection(db, `${basePath}/catalog`), limit(500))),
+      getDocs(query(collection(db, `${basePath}/orders`), limit(2000))),
     ]);
 
     return {

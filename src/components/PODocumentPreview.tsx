@@ -1,179 +1,193 @@
+import { Phone } from 'lucide-react';
 import type { CompanyProfile, PurchaseOrder } from '../types';
-import {
-  calculateLineSubtotal,
-  calculatePOTotals,
-  formatCurrency,
-  formatDate,
-  STATUS_LABELS,
-} from '../utils/format';
+import { calculateLineSubtotal, calculatePOTotals, formatCurrency } from '../utils/format';
 
 interface PODocumentPreviewProps {
   order: PurchaseOrder;
   company: CompanyProfile;
 }
 
+function formatNumericDate(isoDate: string): string {
+  if (!isoDate) return '—';
+  const match = isoDate.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!match) return isoDate;
+  return `${match[3]}/${match[2]}/${match[1]}`;
+}
+
+function formatPlainAmount(amount: number, currency: PurchaseOrder['currency']): string {
+  const locale = currency === 'CRC' || currency === 'EUR' ? 'es-CR' : 'en-US';
+  return new Intl.NumberFormat(locale, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(amount);
+}
+
+function formatQuantity(qty: number, currency: PurchaseOrder['currency']): string {
+  const locale = currency === 'CRC' || currency === 'EUR' ? 'es-CR' : 'en-US';
+  return new Intl.NumberFormat(locale, {
+    minimumFractionDigits: Number.isInteger(qty) ? 3 : 2,
+    maximumFractionDigits: 3,
+  }).format(qty);
+}
+
 export function PODocumentPreview({ order, company }: PODocumentPreviewProps) {
   const totals = calculatePOTotals(order);
-  const companyInitial = (company.name || 'E').trim().charAt(0).toUpperCase();
+
+  // Determine representative tax percentages for Odoo-style summary row
+  const uniqueTaxRates = Array.from(
+    new Set(order.items.map((item) => item.taxPercent).filter((r) => r > 0))
+  );
+  const taxLabel =
+    uniqueTaxRates.length === 1 ? `IVA ${uniqueTaxRates[0]}%` : 'Impuestos';
+
+  const taxableBase = Math.max(0, totals.subtotal - totals.lineDiscounts - totals.globalDiscount);
 
   return (
-    <div className="po-paper-sheet mx-auto w-full max-w-[816px] min-h-[1056px] bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.06),0_12px_32px_rgba(0,0,0,0.05)] border border-black/[0.06] rounded-[4px] p-10 sm:p-12 flex flex-col justify-between">
+    <div className="po-paper-sheet mx-auto w-full max-w-[816px] min-h-[1056px] bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.06),0_12px_32px_rgba(0,0,0,0.05)] border border-black/[0.06] rounded-[4px] px-10 py-9 sm:px-12 sm:py-10 flex flex-col justify-between">
       <div>
-        {/* Header */}
-        <div className="flex items-start justify-between gap-8 pb-8 border-b border-slate-200">
+        {/* Top Company Header (Odoo style) */}
+        <div className="pb-4 border-b border-slate-300/90 flex items-start justify-between gap-6">
           <div className="flex items-start gap-4 min-w-0">
-            {company.logoDataUrl ? (
+            {company.logoDataUrl && (
               <img
                 src={company.logoDataUrl}
                 alt={company.name}
-                className="h-12 w-12 object-contain rounded-md border border-slate-200 bg-white shrink-0"
+                className="h-12 max-w-[140px] object-contain shrink-0"
               />
-            ) : (
-              <div className="h-12 w-12 rounded-md bg-[#1D1D1F] text-white flex items-center justify-center text-lg font-semibold shrink-0">
-                {companyInitial}
-              </div>
             )}
-            <div className="min-w-0">
-              <h1 className="text-[17px] font-semibold tracking-[-0.015em] text-[#1D1D1F] leading-snug">
+            <div className="text-[12.5px] leading-snug text-[#2B2B2E]">
+              <p className="font-normal uppercase tracking-[0.01em] text-[#1D1D1F]">
                 {company.name || 'Mi Empresa'}
-              </h1>
-              {company.taxId && (
-                <p className="text-[12px] text-slate-500 mt-0.5 tabular-nums">
-                  ID Fiscal: {company.taxId}
-                </p>
-              )}
+              </p>
               {company.address && (
-                <p className="text-[12px] text-slate-500 mt-1 max-w-[320px] leading-relaxed">
+                <p className="mt-0.5 text-[#3A3A3D] whitespace-pre-line max-w-[380px]">
                   {company.address}
                 </p>
               )}
-              <p className="text-[12px] text-slate-500 mt-0.5">
-                {[company.email, company.phone].filter(Boolean).join(' · ')}
-              </p>
-            </div>
-          </div>
-
-          <div className="text-right shrink-0">
-            <h2 className="text-[22px] font-semibold tracking-[-0.02em] text-[#1D1D1F] leading-none">
-              Orden de compra
-            </h2>
-            <p className="mt-2 text-[15px] font-semibold text-[#0071E3] tabular-nums">
-              {order.poNumber || 'BORRADOR'}
-            </p>
-            <div className="mt-3 space-y-1 text-[12px] text-slate-600 tabular-nums">
-              <div className="flex items-center justify-end gap-3">
-                <span className="text-slate-400">Emisión</span>
-                <span className="font-medium text-[#1D1D1F]">{formatDate(order.issueDate)}</span>
-              </div>
-              <div className="flex items-center justify-end gap-3">
-                <span className="text-slate-400">Entrega</span>
-                <span className="font-medium text-[#1D1D1F]">{formatDate(order.deliveryDate)}</span>
-              </div>
-              <div className="flex items-center justify-end gap-3">
-                <span className="text-slate-400">Estado</span>
-                <span className="font-medium text-[#1D1D1F]">{STATUS_LABELS[order.status]}</span>
-              </div>
             </div>
           </div>
         </div>
 
-        {/* Vendor & Delivery Info */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-8 py-7 border-b border-slate-200">
-          <div>
-            <p className="text-[11px] font-semibold text-slate-400 tracking-[0.02em] mb-2">
-              Proveedor
-            </p>
-            <p className="text-[14px] font-semibold text-[#1D1D1F]">
+        {/* Addresses Row */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-8 pt-8 pb-7 text-[12.5px] leading-snug text-[#2B2B2E]">
+          {/* Left: Shipping Address */}
+          <div className="space-y-0.5">
+            <p className="font-semibold text-[#1D1D1F] mb-1">Dirección de envío</p>
+            <p className="uppercase">{company.name || 'Mi Empresa'}</p>
+            {(order.shipToAddress || company.shippingAddress || company.address) && (
+              <p className="whitespace-pre-line max-w-[320px]">
+                {order.shipToAddress || company.shippingAddress || company.address}
+              </p>
+            )}
+            {company.phone && (
+              <p className="flex items-center gap-1.5 pt-0.5 tabular-nums">
+                <Phone className="h-3 w-3 text-[#2B2B2E] fill-[#2B2B2E]" />
+                <span>{company.phone}</span>
+              </p>
+            )}
+          </div>
+
+          {/* Right: Vendor Details */}
+          <div className="sm:pl-8 space-y-0.5">
+            <p className="uppercase text-[#1D1D1F]">
               {order.vendorName || 'Sin proveedor asignado'}
             </p>
-            {order.vendorContact && (
-              <p className="text-[12px] text-slate-600 mt-1">Atención: {order.vendorContact}</p>
+            {order.vendorContact && <p>Atención: {order.vendorContact}</p>}
+            {order.vendorAddress && (
+              <p className="whitespace-pre-line max-w-[320px]">{order.vendorAddress}</p>
+            )}
+            {order.vendorPhone && (
+              <p className="flex items-center gap-1.5 pt-0.5 tabular-nums">
+                <Phone className="h-3 w-3 text-[#2B2B2E] fill-[#2B2B2E]" />
+                <span>{order.vendorPhone}</span>
+              </p>
             )}
             {order.vendorTaxId && (
-              <p className="text-[12px] text-slate-500 mt-0.5 tabular-nums">
-                ID Fiscal: {order.vendorTaxId}
-              </p>
+              <p className="pt-0.5 tabular-nums">NIF: {order.vendorTaxId}</p>
             )}
-            {order.vendorAddress && (
-              <p className="text-[12px] text-slate-500 mt-1 leading-relaxed">
-                {order.vendorAddress}
-              </p>
-            )}
-            {(order.vendorEmail || order.vendorPhone) && (
-              <p className="text-[12px] text-slate-500 mt-1">
-                {[order.vendorEmail, order.vendorPhone].filter(Boolean).join(' · ')}
-              </p>
-            )}
-          </div>
-
-          <div>
-            <p className="text-[11px] font-semibold text-slate-400 tracking-[0.02em] mb-2">
-              Entregar en y condiciones
-            </p>
-            <p className="text-[12px] text-[#1D1D1F] leading-relaxed">
-              {order.shipToAddress || company.shippingAddress || company.address || 'Dirección por confirmar'}
-            </p>
-            <div className="mt-3 pt-3 border-t border-slate-100 space-y-1 text-[12px]">
-              <div className="flex items-center justify-between gap-4">
-                <span className="text-slate-400">Términos de pago</span>
-                <span className="font-medium text-[#1D1D1F]">{order.paymentTerms || '—'}</span>
-              </div>
-              <div className="flex items-center justify-between gap-4">
-                <span className="text-slate-400">Moneda</span>
-                <span className="font-medium text-[#1D1D1F]">{order.currency}</span>
-              </div>
-              {order.reference && (
-                <div className="flex items-center justify-between gap-4">
-                  <span className="text-slate-400">Referencia</span>
-                  <span className="font-medium text-[#1D1D1F] text-right">{order.reference}</span>
-                </div>
-              )}
-            </div>
+            {order.vendorEmail && <p className="pt-0.5">{order.vendorEmail}</p>}
           </div>
         </div>
 
-        {/* Line Items Table */}
+        {/* Odoo Document Title */}
+        <h1 className="text-[26px] sm:text-[28px] font-normal tracking-[-0.015em] text-[#2F7FA3] leading-tight mt-2">
+          Pedido de compra n°{order.poNumber || 'BORRADOR'}
+        </h1>
+
+        {/* Metadata Strip */}
+        <div className="mt-5 flex flex-wrap items-start gap-x-14 gap-y-3 text-[12.5px]">
+          <div>
+            <p className="font-semibold text-[#1D1D1F]">Buyer:</p>
+            <p className="mt-0.5 text-[#2B2B2E]">
+              {order.authorizedBy || company.defaultAuthorizedBy || '—'}
+            </p>
+          </div>
+          <div>
+            <p className="font-semibold text-[#1D1D1F]">Fecha del pedido:</p>
+            <p className="mt-0.5 text-[#2B2B2E] tabular-nums">
+              {formatNumericDate(order.issueDate)}
+            </p>
+          </div>
+          {order.reference && (
+            <div>
+              <p className="font-semibold text-[#1D1D1F]">Referencia:</p>
+              <p className="mt-0.5 text-[#2B2B2E]">{order.reference}</p>
+            </div>
+          )}
+        </div>
+
+        {/* Items Table (Odoo style) */}
         <div className="mt-7">
           <table className="w-full border-collapse text-left">
             <thead>
-              <tr className="border-b border-slate-300 text-[11px] font-semibold text-slate-500">
-                <th className="py-2.5 pr-3 w-[14%]">Código</th>
-                <th className="py-2.5 px-2 w-[40%]">Descripción</th>
-                <th className="py-2.5 px-2 text-right w-[12%]">Cant.</th>
-                <th className="py-2.5 px-2 text-right w-[14%]">P. unit.</th>
-                <th className="py-2.5 px-2 text-right w-[8%]">Desc.</th>
-                <th className="py-2.5 pl-2 text-right w-[12%]">Importe</th>
+              <tr className="border-b border-slate-700 text-[12px] font-semibold text-[#1D1D1F]">
+                <th className="py-2 pr-3 w-[38%]">Descripción</th>
+                <th className="py-2 px-2 w-[12%]">Impuestos</th>
+                <th className="py-2 px-2 w-[16%]">Llegada prevista</th>
+                <th className="py-2 px-2 text-right w-[10%]">Ctd.</th>
+                <th className="py-2 px-2 text-right w-[12%]">
+                  Precio
+                  <br />
+                  unitario
+                </th>
+                <th className="py-2 pl-2 text-right w-[12%]">Importe</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-150 text-[12.5px]">
+            <tbody className="text-[12px] text-[#2B2B2E]">
               {order.items.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-8 text-center text-slate-400">
+                  <td colSpan={6} className="py-8 text-center text-slate-400 border-b border-slate-200">
                     Agrega artículos o servicios para completar esta orden de compra.
                   </td>
                 </tr>
               ) : (
                 order.items.map((item) => (
-                  <tr key={item.id} className="align-top">
-                    <td className="py-3 pr-3 text-[11.5px] text-slate-500 tabular-nums">
-                      {item.sku || '—'}
-                    </td>
-                    <td className="py-3 px-2 text-[#1D1D1F] leading-snug">
-                      <div>{item.description || 'Artículo sin descripción'}</div>
-                      <div className="text-[11px] text-slate-400 mt-0.5 tabular-nums">
-                        Impuesto: {item.taxPercent}%
+                  <tr key={item.id} className="align-top border-b border-slate-200/80">
+                    <td className="py-2.5 pr-3 leading-snug">
+                      <div>
+                        {item.sku ? `${item.sku} ` : ''}
+                        {item.description || 'Artículo sin descripción'}
                       </div>
+                      {item.discountPercent > 0 && (
+                        <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+                          Descuento: {item.discountPercent}%
+                        </div>
+                      )}
                     </td>
-                    <td className="py-3 px-2 text-right tabular-nums text-[#1D1D1F] whitespace-nowrap">
-                      {item.quantity} <span className="text-slate-400 font-sans text-[11px]">{item.unit}</span>
+                    <td className="py-2.5 px-2 whitespace-nowrap tabular-nums">
+                      {item.taxPercent > 0 ? `IVA ${item.taxPercent}%` : 'Exento'}
                     </td>
-                    <td className="py-3 px-2 text-right tabular-nums text-[#1D1D1F] whitespace-nowrap">
-                      {formatCurrency(item.unitPrice, order.currency)}
+                    <td className="py-2.5 px-2 tabular-nums whitespace-nowrap">
+                      {formatNumericDate(order.deliveryDate)}
                     </td>
-                    <td className="py-3 px-2 text-right tabular-nums text-slate-500 whitespace-nowrap">
-                      {item.discountPercent > 0 ? `${item.discountPercent}%` : '—'}
+                    <td className="py-2.5 px-2 text-right tabular-nums whitespace-nowrap">
+                      <div>{formatQuantity(item.quantity, order.currency)}</div>
+                      <div className="text-[11.5px] text-[#3A3A3D]">{item.unit}</div>
                     </td>
-                    <td className="py-3 pl-2 text-right font-semibold tabular-nums text-[#1D1D1F] whitespace-nowrap">
+                    <td className="py-2.5 px-2 text-right tabular-nums whitespace-nowrap">
+                      {formatPlainAmount(item.unitPrice, order.currency)}
+                    </td>
+                    <td className="py-2.5 pl-2 text-right tabular-nums whitespace-nowrap text-[#1D1D1F]">
                       {formatCurrency(calculateLineSubtotal(item), order.currency)}
                     </td>
                   </tr>
@@ -183,82 +197,87 @@ export function PODocumentPreview({ order, company }: PODocumentPreviewProps) {
           </table>
         </div>
 
-        {/* Totals */}
-        <div className="mt-8 flex flex-col sm:flex-row justify-between items-start gap-8 pt-4 border-t border-slate-200">
-          <div className="flex-1 max-w-[380px] space-y-4">
-            {order.notes && (
-              <div>
-                <p className="text-[11px] font-semibold text-slate-400 mb-1">Notas para el proveedor</p>
-                <p className="text-[12px] text-slate-600 leading-relaxed whitespace-pre-line">
-                  {order.notes}
-                </p>
-              </div>
-            )}
-            {order.terms && (
-              <div>
-                <p className="text-[11px] font-semibold text-slate-400 mb-1">Términos y condiciones</p>
-                <p className="text-[11.5px] text-slate-500 leading-relaxed whitespace-pre-line">
-                  {order.terms}
-                </p>
-              </div>
-            )}
-          </div>
-
-          <div className="w-full sm:w-[260px] shrink-0 space-y-2 text-[12.5px] tabular-nums">
-            <div className="flex items-center justify-between text-slate-600">
-              <span>Subtotal</span>
-              <span className="text-[#1D1D1F] tabular-nums">
-                {formatCurrency(totals.subtotal, order.currency)}
+        {/* Right-Aligned Totals Block (Odoo exact style) */}
+        <div className="mt-4 flex justify-end">
+          <div className="w-full sm:w-[270px] text-[12.5px] tabular-nums">
+            <div className="pt-2 pb-1.5 border-t border-slate-700 flex items-center justify-between gap-4">
+              <span className="font-semibold text-[#1D1D1F]">Importe base</span>
+              <span className="text-[#1D1D1F]">
+                {formatCurrency(taxableBase, order.currency)}
               </span>
             </div>
+
             {(totals.lineDiscounts > 0 || totals.globalDiscount > 0) && (
-              <div className="flex items-center justify-between text-slate-600">
+              <div className="py-1 flex items-center justify-between gap-4 text-slate-600">
                 <span>Descuentos</span>
-                <span className="text-rose-700 tabular-nums">
+                <span>
                   −{formatCurrency(totals.lineDiscounts + totals.globalDiscount, order.currency)}
                 </span>
               </div>
             )}
-            <div className="flex items-center justify-between text-slate-600">
-              <span>Impuestos</span>
-              <span className="text-[#1D1D1F] tabular-nums">
+
+            <div className="py-1.5 border-t border-slate-200 flex items-start justify-between gap-4">
+              <div>
+                <p className="text-[#2B2B2E]">{taxLabel}</p>
+                <p className="text-[11.5px] text-[#3A3A3D]">
+                  el {formatCurrency(taxableBase, order.currency)}
+                </p>
+              </div>
+              <span className="text-[#2B2B2E]">
                 {formatCurrency(totals.taxTotal, order.currency)}
               </span>
             </div>
+
             {totals.shipping > 0 && (
-              <div className="flex items-center justify-between text-slate-600">
-                <span>Envío / flete</span>
-                <span className="text-[#1D1D1F] tabular-nums">
+              <div className="py-1 border-t border-slate-200 flex items-center justify-between gap-4">
+                <span className="text-[#2B2B2E]">Envío / flete</span>
+                <span className="text-[#2B2B2E]">
                   {formatCurrency(totals.shipping, order.currency)}
                 </span>
               </div>
             )}
-            <div className="pt-3 mt-2 border-t border-slate-300 flex items-baseline justify-between">
-              <span className="text-[13px] font-semibold text-[#1D1D1F]">Total ({order.currency})</span>
-              <span className="text-[19px] font-semibold text-[#1D1D1F] tabular-nums">
+
+            <div className="pt-2 mt-1 border-t border-slate-700 flex items-center justify-between gap-4">
+              <span className="font-semibold text-[#1D1D1F]">Total</span>
+              <span className="font-semibold text-[#1D1D1F]">
                 {formatCurrency(totals.grandTotal, order.currency)}
               </span>
             </div>
           </div>
         </div>
-      </div>
 
-      {/* Signatures Footer */}
-      <div className="pt-12 mt-12">
-        <div className="grid grid-cols-2 gap-12">
+        {/* Billing Information (Odoo bottom-left block) */}
+        <div className="mt-8 text-[12px] leading-relaxed text-[#2B2B2E] space-y-4">
           <div>
-            <div className="border-t border-slate-300 pt-2">
-              <p className="text-[12px] font-medium text-[#1D1D1F]">
-                {order.authorizedBy || company.defaultAuthorizedBy || 'Autorizado por'}
-              </p>
-              <p className="text-[11px] text-slate-400">Firma de autorización · {company.name}</p>
+            <p className="mb-3">Datos para facturación.</p>
+            <div className="space-y-0.5">
+              <p>Nombre: {company.name || '—'}</p>
+              {company.taxId && <p className="tabular-nums">Cédula jurídica: {company.taxId}</p>}
+              {company.email && <p>Correo para facturas: {company.email}</p>}
+              {company.address && <p>Dirección: {company.address}</p>}
+              {company.phone && <p className="tabular-nums">Teléfono: {company.phone}</p>}
             </div>
           </div>
-          <div>
-            <div className="border-t border-slate-300 pt-2">
-              <p className="text-[12px] font-medium text-[#1D1D1F]">Aceptación del proveedor</p>
-              <p className="text-[11px] text-slate-400">Nombre, firma y fecha de confirmación</p>
+
+          {order.notes && (
+            <div className="pt-2 max-w-[520px] whitespace-pre-line text-[11.5px] text-[#3A3A3D]">
+              {order.notes}
             </div>
+          )}
+
+          {order.terms && (
+            <div className="max-w-[520px] whitespace-pre-line text-[11px] text-slate-500">
+              {order.terms}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Odoo Double-Rule Footer */}
+      <div className="pt-10 mt-10">
+        <div className="border-t-2 border-slate-900 pt-1">
+          <div className="border-t border-slate-700 pt-2 text-center text-[11.5px] text-[#2B2B2E]">
+            Página: 1 de 1
           </div>
         </div>
       </div>
