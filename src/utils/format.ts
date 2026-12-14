@@ -177,6 +177,30 @@ export function addDaysISO(baseISO: string, days: number): string {
   return `${y}-${m}-${d}`;
 }
 
+export function getPODownloadFilename(poNumber?: string): string {
+  const cleanNumber = (poNumber || '')
+    .trim()
+    .replace(/[\\/:*?"<>|]+/g, '-');
+  return cleanNumber ? `Compra ${cleanNumber}` : 'Compra';
+}
+
+export function printPOWithTitle(poNumber?: string): void {
+  const previousTitle = document.title;
+  document.title = getPODownloadFilename(poNumber);
+
+  const restoreTitle = () => {
+    document.title = previousTitle;
+  };
+  window.addEventListener('afterprint', restoreTitle, { once: true });
+
+  window.print();
+
+  window.setTimeout(() => {
+    window.removeEventListener('afterprint', restoreTitle);
+    restoreTitle();
+  }, 5000);
+}
+
 export function exportPOItemsCSV(po: PurchaseOrder): void {
   const headers = ['SKU', 'Descripcion', 'Cantidad', 'Unidad', 'Precio Unitario', 'Descuento %', 'Impuesto %', 'Subtotal'];
   const rows = po.items.map((item) => [
@@ -190,7 +214,7 @@ export function exportPOItemsCSV(po: PurchaseOrder): void {
     calculateLineSubtotal(item).toFixed(2),
   ]);
   const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-  downloadFile(csv, `${po.poNumber || 'orden-de-compra'}.csv`, 'text/csv;charset=utf-8;');
+  downloadFile(csv, `${getPODownloadFilename(po.poNumber)}.csv`, 'text/csv;charset=utf-8;');
 }
 
 export function exportAllOrdersCSV(orders: PurchaseOrder[]): void {

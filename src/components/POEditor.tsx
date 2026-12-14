@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Check,
   Copy,
@@ -25,7 +25,9 @@ import {
   exportPOItemsCSV,
   formatCurrency,
   generateId,
+  getPODownloadFilename,
   PAYMENT_TERMS_OPTIONS,
+  printPOWithTitle,
   STATUS_LABELS,
   UNIT_OPTIONS,
 } from '../utils/format';
@@ -62,6 +64,23 @@ export function POEditor({
   const [showQuoteModal, setShowQuoteModal] = useState(false);
   const [copiedSummary, setCopiedSummary] = useState(false);
   const [savedVendorNotice, setSavedVendorNotice] = useState(false);
+
+  useEffect(() => {
+    let previousTitle = document.title;
+    const handleBeforePrint = () => {
+      previousTitle = document.title;
+      document.title = getPODownloadFilename(order.poNumber);
+    };
+    const handleAfterPrint = () => {
+      document.title = previousTitle;
+    };
+    window.addEventListener('beforeprint', handleBeforePrint);
+    window.addEventListener('afterprint', handleAfterPrint);
+    return () => {
+      window.removeEventListener('beforeprint', handleBeforePrint);
+      window.removeEventListener('afterprint', handleAfterPrint);
+    };
+  }, [order.poNumber]);
 
   const totals = calculatePOTotals(order);
 
@@ -681,7 +700,7 @@ export function POEditor({
             <span>Vista previa en tamaño Carta · Lista para imprimir o guardar como PDF</span>
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={() => printPOWithTitle(order.poNumber)}
               className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[12px] font-medium text-[#1D1D1F] bg-white border border-slate-300/80 rounded-md hover:bg-slate-50 transition-colors"
             >
               <Printer className="h-3.5 w-3.5" />

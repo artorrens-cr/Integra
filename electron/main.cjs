@@ -1,4 +1,4 @@
-const { app, BrowserWindow, shell, Menu } = require('electron');
+const { app, BrowserWindow, shell, Menu, session } = require('electron');
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -40,23 +40,34 @@ function startStaticServer(distDir) {
       fs.createReadStream(filePath).pipe(res);
     });
 
+    let retries = 0;
+    const maxRetries = 3;
     let attemptedFallback = false;
+
+    const tryListen = (port) => {
+      server.listen(port, '127.0.0.1', () => {
+        const addr = server.address();
+        resolve({ server, url: `http://localhost:${addr.port}` });
+      });
+    };
+
     server.on('error', (err) => {
-      if (err && err.code === 'EADDRINUSE' && !attemptedFallback) {
-        attemptedFallback = true;
-        server.listen(0, '127.0.0.1', () => {
-          const addr = server.address();
-          resolve({ server, url: `http://localhost:${addr.port}` });
-        });
-        return;
+      if (err && err.code === 'EADDRINUSE') {
+        if (retries < maxRetries) {
+          retries += 1;
+          setTimeout(() => tryListen(41739), 300);
+          return;
+        }
+        if (!attemptedFallback) {
+          attemptedFallback = true;
+          tryListen(0);
+          return;
+        }
       }
       reject(err);
     });
 
-    server.listen(41739, '127.0.0.1', () => {
-      const addr = server.address();
-      resolve({ server, url: `http://localhost:${addr.port}` });
-    });
+    tryListen(41739);
   });
 }
 
@@ -64,11 +75,16 @@ async function createWindow() {
   const distDir = path.join(__dirname, '..', 'dist');
   let targetUrl = process.env.INTEGRA_APP_URL || '';
 
-  // Prefer bundled dist/ served locally so the app opens instantaneously and never hits a blank auth wall
+  // Reuse running local server if window was closed and reopened on macOS
   if (!targetUrl && fs.existsSync(path.join(distDir, 'index.html'))) {
-    const started = await startStaticServer(distDir);
-    localServer = started.server;
-    targetUrl = started.url;
+    if (localServer && localServer.listening) {
+      const addr = localServer.address();
+      targetUrl = `http://localhost:${addr.port}`;
+    } else {
+      const started = await startStaticServer(distDir);
+      localServer = started.server;
+      targetUrl = started.url;
+    }
   }
 
   mainWindow = new BrowserWindow({
@@ -83,6 +99,7 @@ async function createWindow() {
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: true,
+      partition: 'persist:integra',
     },
   });
 
@@ -121,6 +138,12 @@ async function createWindow() {
           width: 500,
           height: 640,
           title: 'Iniciar sesión con Google',
+          webPreferences: {
+            nodeIntegration: false,
+            contextIsolation: true,
+            sandbox: true,
+            partition: 'persist:integra',
+          },
         },
       };
     }
@@ -217,11 +240,19 @@ app.whenReady().then(async () => {
   });
 });
 
-app.on('window-all-closed', () => {
+app.on('before-quit', () => {
+  try {
+    session.fromPartition('persist:integra').flushStorageData();
+  } catch {
+    // Ignore flush errors on shutdown
+  }
   if (localServer) {
     localServer.close();
     localServer = null;
   }
+});
+
+app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {
     app.quit();
   }

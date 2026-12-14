@@ -56,6 +56,7 @@ import {
   generateId,
   getNextAvailableSequence,
   parsePONumberSequence,
+  printPOWithTitle,
   todayISO,
 } from './utils/format';
 
@@ -837,9 +838,9 @@ export default function App() {
                   onClick={() => {
                     if (paneMode === 'editar') {
                       setPaneMode('previa');
-                      window.setTimeout(() => window.print(), 120);
+                      window.setTimeout(() => printPOWithTitle(activeOrder?.poNumber), 120);
                     } else {
-                      window.print();
+                      printPOWithTitle(activeOrder?.poNumber);
                     }
                   }}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12.5px] font-medium text-white bg-[#1D1D1F] rounded-md hover:bg-[#333336] transition-colors whitespace-nowrap shrink-0"
