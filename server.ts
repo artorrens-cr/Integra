@@ -174,7 +174,7 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Folio server running on http://localhost:${PORT}`);
+    console.log(`Integra server running on http://localhost:${PORT}`);
   });
 }
 

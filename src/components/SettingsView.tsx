@@ -431,7 +431,7 @@ export function SettingsView({
             <p className="mt-1">
               En <span className="font-medium text-[#1D1D1F]">Safari</span>, abre el menú{' '}
               <span className="font-medium text-[#1D1D1F]">Archivo → Agregar al Dock…</span> para
-              instalar Folio como una ventana independiente en tu Mac. En{' '}
+              instalar Integra como una ventana independiente en tu Mac. En{' '}
               <span className="font-medium text-[#1D1D1F]">Chrome</span>, usa{' '}
               <span className="font-medium text-[#1D1D1F]">Guardar y compartir → Instalar página como app</span>.
             </p>

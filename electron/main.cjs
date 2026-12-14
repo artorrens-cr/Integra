@@ -1,8 +1,8 @@
 const { app, BrowserWindow, shell, Menu } = require('electron');
 
-// Replace this URL (or set FOLIO_APP_URL in Codemagic) with your published app URL
+// Replace this URL (or set INTEGRA_APP_URL in Codemagic) with your published app URL
 const APP_URL =
-  process.env.FOLIO_APP_URL ||
+  process.env.INTEGRA_APP_URL ||
   'https://ais-pre-va3sft26bbhg256gqj3bl3-334700713672.us-east1.run.app';
 
 let mainWindow = null;
@@ -13,7 +13,7 @@ function createWindow() {
     height: 900,
     minWidth: 1024,
     minHeight: 680,
-    title: 'Folio — Órdenes de Compra',
+    title: 'Integra — Órdenes de Compra',
     backgroundColor: '#F5F6F8',
     show: false,
     webPreferences: {
@@ -63,13 +63,13 @@ function buildMenu() {
           {
             label: app.name,
             submenu: [
-              { role: 'about', label: 'Acerca de Folio' },
+              { role: 'about', label: 'Acerca de Integra' },
               { type: 'separator' },
-              { role: 'hide', label: 'Ocultar Folio' },
+              { role: 'hide', label: 'Ocultar Integra' },
               { role: 'hideOthers', label: 'Ocultar otros' },
               { role: 'unhide', label: 'Mostrar todo' },
               { type: 'separator' },
-              { role: 'quit', label: 'Salir de Folio' },
+              { role: 'quit', label: 'Salir de Integra' },
             ],
           },
         ]

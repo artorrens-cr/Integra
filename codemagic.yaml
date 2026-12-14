@@ -1,13 +1,13 @@
 workflows:
   macos-dmg:
-    name: Folio macOS Installer (.dmg)
+    name: Integra macOS Installer (.dmg)
     instance_type: mac_mini_m2
     max_build_duration: 30
     environment:
       node: 22
       vars:
         # Cambia esta URL si publicas tu app en un dominio personalizado
-        FOLIO_APP_URL: "https://ais-pre-va3sft26bbhg256gqj3bl3-334700713672.us-east1.run.app"
+        INTEGRA_APP_URL: "https://ais-pre-va3sft26bbhg256gqj3bl3-334700713672.us-east1.run.app"
     scripts:
       - name: Prepare isolated macOS wrapper
         script: |
@@ -16,12 +16,12 @@ workflows:
           mkdir -p build-macos/electron
           cp electron/main.cjs build-macos/electron/main.cjs
 
-          # Inyecta la URL configurada en FOLIO_APP_URL dentro de main.cjs
+          # Inyecta la URL configurada en INTEGRA_APP_URL dentro de main.cjs
           node -e "
             const fs = require('fs');
             const p = 'build-macos/electron/main.cjs';
             const src = fs.readFileSync(p, 'utf8');
-            const url = process.env.FOLIO_APP_URL;
+            const url = process.env.INTEGRA_APP_URL;
             const out = src.replace(
               /const APP_URL =[\s\S]*?;/,
               'const APP_URL = ' + JSON.stringify(url) + ';'
@@ -29,17 +29,34 @@ workflows:
             fs.writeFileSync(p, out);
           "
 
+          # Hook ad-hoc codesign para evitar el aviso de "está dañado" en Apple Silicon
+          cat > build-macos/afterPack.cjs << 'EOF'
+          const { execFileSync } = require('child_process');
+          const path = require('path');
+
+          exports.default = async function afterPack(context) {
+            if (context.electronPlatformName !== 'darwin') return;
+            const appName = context.packager.appInfo.productFilename;
+            const appPath = path.join(context.appOutDir, `${appName}.app`);
+            console.log('Ad-hoc signing:', appPath);
+            execFileSync('codesign', ['--force', '--deep', '--sign', '-', appPath], {
+              stdio: 'inherit',
+            });
+          };
+          EOF
+
           cat > build-macos/package.json << 'EOF'
           {
-            "name": "folio-ordenes-compra",
-            "productName": "Folio",
+            "name": "integra-ordenes-compra",
+            "productName": "Integra",
             "version": "1.0.0",
             "description": "Generador de órdenes de compra para macOS",
             "main": "electron/main.cjs",
-            "author": "Folio",
+            "author": "Integra",
             "build": {
-              "appId": "com.folio.ordenescompra",
-              "productName": "Folio",
+              "appId": "com.integra.ordenescompra",
+              "productName": "Integra",
+              "afterPack": "./afterPack.cjs",
               "directories": {
                 "output": "../dist-electron"
               },
@@ -49,6 +66,8 @@ workflows:
               "mac": {
                 "category": "public.app-category.business",
                 "identity": null,
+                "hardenedRuntime": false,
+                "gatekeeperAssess": false,
                 "target": [
                   {
                     "target": "dmg",
@@ -61,7 +80,7 @@ workflows:
                 ]
               },
               "dmg": {
-                "title": "Instalar Folio"
+                "title": "Instalar Integra"
               }
             }
           }

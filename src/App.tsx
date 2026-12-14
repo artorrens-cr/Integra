@@ -451,7 +451,7 @@ export default function App() {
     };
     downloadFile(
       JSON.stringify(payload, null, 2),
-      `folio-respaldo-${todayISO()}.json`,
+      `integra-respaldo-${todayISO()}.json`,
       'application/json'
     );
   };
@@ -520,7 +520,7 @@ export default function App() {
       >
         {/* Brand Header */}
         <div className="h-14 px-5 flex items-center justify-between border-b border-slate-200/60">
-          <span className="text-[16px] font-bold tracking-[-0.02em] text-[#1D1D1F]">Folio</span>
+          <span className="text-[16px] font-bold tracking-[-0.02em] text-[#1D1D1F]">Integra</span>
           <button
             type="button"
             onClick={() => setMobileMenuOpen(false)}
