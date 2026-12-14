@@ -86,6 +86,15 @@ function findColumnIndex(headers: string[], candidates: string[]): number {
   return -1;
 }
 
+function cleanPhone(raw: string): string {
+  // Odoo prepends a single quote before "+506..." so Excel doesn't parse it as a formula
+  return raw.trim().replace(/^'+/, '').trim();
+}
+
+function cleanProvince(raw: string): string {
+  return raw.trim().replace(/\s*\(CR\)\s*$/i, '').trim();
+}
+
 export interface OdooImportResult {
   vendors: Vendor[];
   skippedEmpty: number;
@@ -102,72 +111,93 @@ export function parseOdooVendorsCSV(rawText: string): OdooImportResult {
   const headers = rawHeaders.map(normalizeHeader);
 
   const nameIdx = findColumnIndex(headers, [
+    'nombre',
     'name',
+    'nombre mostrado',
     'display_name',
-    'nombre a mostrar',
     'nombre completo',
     'razon social',
-    'nombre',
     'proveedor',
-    'empresa',
-    'compania',
+  ]);
+  const commercialNameIdx = findColumnIndex(headers, [
+    'nombre comercial',
+    'commercial name',
   ]);
   const contactIdx = findColumnIndex(headers, [
-    'contact',
     'contacto',
+    'contact',
     'atencion',
     'persona de contacto',
-    'parent_name',
+    'comercial',
   ]);
   const emailIdx = findColumnIndex(headers, [
-    'email',
     'correo electronico',
+    'email',
     'correo',
     'e-mail',
   ]);
+  const emailFEIdx = findColumnIndex(headers, [
+    'correo_fe',
+    'correos de facturacion',
+  ]);
   const phoneIdx = findColumnIndex(headers, [
-    'phone',
     'telefono',
-    'tel',
+    'phone',
+    'telefono/movil',
     'mobile',
     'movil',
     'celular',
   ]);
-  const mobileIdx = findColumnIndex(headers, ['mobile', 'movil', 'celular']);
+  const mobileIdx = findColumnIndex(headers, [
+    'telefono/movil',
+    'mobile',
+    'movil',
+    'celular',
+  ]);
   const taxIdx = findColumnIndex(headers, [
+    'nif',
     'vat',
     'rfc',
-    'nif',
     'nit',
     'cif',
     'tax id',
     'tax_id',
     'id fiscal',
     'identificacion fiscal',
-    'numero de identificacion',
   ]);
-  const fullAddressIdx = findColumnIndex(headers, ['contact_address', 'direccion completa', 'address', 'direccion']);
+  const fullAddressIdx = findColumnIndex(headers, [
+    'contact_address',
+    'direccion completa',
+    'address',
+    'direccion',
+  ]);
   const streetIdx = findColumnIndex(headers, ['street', 'calle']);
   const street2Idx = findColumnIndex(headers, ['street2', 'calle 2', 'colonia']);
-  const cityIdx = findColumnIndex(headers, ['city', 'ciudad', 'municipio']);
-  const stateIdx = findColumnIndex(headers, ['state_id', 'state', 'estado', 'provincia']);
+  const cityIdx = findColumnIndex(headers, ['ciudad', 'city', 'municipio']);
+  const cantonIdx = findColumnIndex(headers, ['canton']);
+  const stateIdx = findColumnIndex(headers, ['province', 'provincia', 'state_id', 'state', 'estado']);
   const zipIdx = findColumnIndex(headers, ['zip', 'codigo postal', 'cp', 'c.p.']);
-  const countryIdx = findColumnIndex(headers, ['country_id', 'country', 'pais']);
+  const countryIdx = findColumnIndex(headers, ['pais', 'country_id', 'country']);
   const termsIdx = findColumnIndex(headers, [
+    'condiciones de pago del proveedor',
     'property_supplier_payment_term_id',
     'payment_term',
     'terminos de pago',
     'plazo de pago',
-    'condiciones de pago',
+    'condiciones de pago de cliente',
   ]);
   const notesIdx = findColumnIndex(headers, ['comment', 'notas', 'notes']);
 
   const detectedColumns: string[] = [];
   if (nameIdx !== -1) detectedColumns.push('Nombre');
-  if (taxIdx !== -1) detectedColumns.push('ID Fiscal');
-  if (emailIdx !== -1) detectedColumns.push('Correo');
+  if (commercialNameIdx !== -1) detectedColumns.push('Nombre Comercial');
+  if (taxIdx !== -1) detectedColumns.push('NIF');
+  if (emailIdx !== -1 || emailFEIdx !== -1) detectedColumns.push('Correo');
   if (phoneIdx !== -1 || mobileIdx !== -1) detectedColumns.push('Teléfono');
-  if (fullAddressIdx !== -1 || streetIdx !== -1 || cityIdx !== -1) detectedColumns.push('Dirección');
+  if (fullAddressIdx !== -1 || streetIdx !== -1 || cityIdx !== -1 || cantonIdx !== -1 || stateIdx !== -1) {
+    detectedColumns.push('Dirección');
+  }
+  if (termsIdx !== -1) detectedColumns.push('Condiciones de pago');
 
   const vendors: Vendor[] = [];
   let skippedEmpty = 0;
@@ -176,24 +206,39 @@ export function parseOdooVendorsCSV(rawText: string): OdooImportResult {
     const r = rows[i];
     const get = (idx: number) => (idx >= 0 && idx < r.length ? r[idx].trim() : '');
 
-    const name = get(nameIdx);
-    if (!name) {
+    const rawName = get(nameIdx);
+    if (!rawName) {
       skippedEmpty += 1;
       continue;
     }
 
-    const phone = get(phoneIdx) || get(mobileIdx);
+    const commercialName = get(commercialNameIdx);
+    const name = rawName;
+    const contactRaw = get(contactIdx);
+    const contactName =
+      contactRaw || (commercialName && commercialName.toLowerCase() !== rawName.toLowerCase() ? commercialName : '');
+
+    const email = get(emailIdx) || get(emailFEIdx);
+    const phone = cleanPhone(get(phoneIdx) || get(mobileIdx));
 
     let address = get(fullAddressIdx);
     if (!address) {
+      const seen = new Set<string>();
       const parts = [
         get(streetIdx),
         get(street2Idx),
-        get(cityIdx),
-        get(stateIdx),
+        get(cantonIdx),
+        get(cityIdx) ? cleanProvince(get(cityIdx)) : '',
+        get(stateIdx) ? cleanProvince(get(stateIdx)) : '',
         get(zipIdx) ? `C.P. ${get(zipIdx)}` : '',
         get(countryIdx),
-      ].filter(Boolean);
+      ].filter((p) => {
+        if (!p) return false;
+        const key = p.toLowerCase();
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
       address = parts.join(', ');
     } else {
       address = address.replace(/\s*\n\s*/g, ', ');
@@ -204,8 +249,8 @@ export function parseOdooVendorsCSV(rawText: string): OdooImportResult {
     vendors.push({
       id: generateId(),
       name: name.slice(0, 200),
-      contactName: get(contactIdx).slice(0, 160),
-      email: get(emailIdx).slice(0, 200),
+      contactName: contactName.slice(0, 160),
+      email: email.slice(0, 200),
       phone: phone.slice(0, 64),
       taxId: get(taxIdx).slice(0, 64),
       address: address.slice(0, 400),

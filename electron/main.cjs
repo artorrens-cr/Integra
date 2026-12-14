@@ -1,13 +1,64 @@
 const { app, BrowserWindow, shell, Menu } = require('electron');
-
-// Replace this URL (or set INTEGRA_APP_URL in Codemagic) with your published app URL
-const APP_URL =
-  process.env.INTEGRA_APP_URL ||
-  'https://ais-pre-va3sft26bbhg256gqj3bl3-334700713672.us-east1.run.app';
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
 
 let mainWindow = null;
+let localServer = null;
 
-function createWindow() {
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.svg': 'image/svg+xml',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+};
+
+function startStaticServer(distDir) {
+  return new Promise((resolve, reject) => {
+    const server = http.createServer((req, res) => {
+      const urlPath = (req.url || '/').split('?')[0];
+      const safePath = path.normalize(urlPath).replace(/^(\.\.[/\\])+/, '');
+      let filePath = path.join(distDir, safePath === '/' ? 'index.html' : safePath);
+
+      if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+        filePath = path.join(distDir, 'index.html');
+      }
+
+      const ext = path.extname(filePath).toLowerCase();
+      res.writeHead(200, {
+        'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+      });
+      fs.createReadStream(filePath).pipe(res);
+    });
+
+    server.on('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const addr = server.address();
+      resolve({ server, url: `http://127.0.0.1:${addr.port}` });
+    });
+  });
+}
+
+async function createWindow() {
+  const distDir = path.join(__dirname, '..', 'dist');
+  let targetUrl = process.env.INTEGRA_APP_URL || '';
+
+  // Prefer bundled dist/ served locally so the app opens instantaneously and never hits a blank auth wall
+  if (!targetUrl && fs.existsSync(path.join(distDir, 'index.html'))) {
+    const started = await startStaticServer(distDir);
+    localServer = started.server;
+    targetUrl = started.url;
+  }
+
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 900,
@@ -27,7 +78,23 @@ function createWindow() {
     mainWindow.show();
   });
 
-  mainWindow.loadURL(APP_URL);
+  mainWindow.webContents.on('did-fail-load', (_event, errorCode, errorDescription) => {
+    if (errorCode === -3) return; // Ignore aborted loads
+    mainWindow.loadURL(
+      `data:text/html;charset=utf-8,${encodeURIComponent(`
+        <body style="font-family:-apple-system,sans-serif;padding:48px;background:#F5F6F8;color:#1D1D1F">
+          <h2 style="margin:0 0 8px">No se pudo cargar Integra</h2>
+          <p style="color:#666;font-size:14px">${errorDescription} (${errorCode})</p>
+        </body>
+      `)}`
+    );
+  });
+
+  if (targetUrl) {
+    mainWindow.loadURL(targetUrl);
+  } else {
+    mainWindow.loadFile(path.join(distDir, 'index.html'));
+  }
 
   // Allow Google Sign-In popups; open unrelated external links in default browser
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
@@ -105,6 +172,7 @@ function buildMenu() {
       submenu: [
         { role: 'reload', label: 'Recargar' },
         { role: 'forceReload', label: 'Forzar recarga' },
+        { role: 'toggleDevTools', label: 'Herramientas de desarrollo' },
         { type: 'separator' },
         { role: 'resetZoom', label: 'Tamaño real' },
         { role: 'zoomIn', label: 'Acercar' },
@@ -126,18 +194,22 @@ function buildMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   buildMenu();
-  createWindow();
+  await createWindow();
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
-      createWindow();
+      void createWindow();
     }
   });
 });
 
 app.on('window-all-closed', () => {
+  if (localServer) {
+    localServer.close();
+    localServer = null;
+  }
   if (process.platform !== 'darwin') {
     app.quit();
   }
