@@ -70,6 +70,20 @@ async function startServer() {
   const app = express();
   app.use(express.json({ limit: '20mb' }));
 
+  app.use('/api/extract-quote', (req: Request, res: Response, next) => {
+    const origin = req.headers.origin || '';
+    if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    }
+    if (req.method === 'OPTIONS') {
+      res.sendStatus(204);
+      return;
+    }
+    next();
+  });
+
   app.post('/api/extract-quote', async (req: Request, res: Response) => {
     try {
       if (!process.env.GEMINI_API_KEY) {

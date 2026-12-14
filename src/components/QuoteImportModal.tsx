@@ -100,33 +100,51 @@ export function QuoteImportModal({
         reader.readAsDataURL(file);
       });
 
-      const response = await fetch('/api/extract-quote', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          fileBase64: base64,
-          mimeType: file.type,
-          fileName: file.name,
-        }),
-      });
+      const apiBase = String(import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+      let parsedData: ExtractedQuoteData | null = null;
 
-      const contentType = response.headers.get('content-type') || '';
-      if (!contentType.includes('application/json')) {
-        throw new Error(
-          'La lectura automática de PDF/imágenes requiere conexión al servidor web de Integra (no está disponible en modo local sin servidor).'
-        );
+      try {
+        const response = await fetch(`${apiBase}/api/extract-quote`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            fileBase64: base64,
+            mimeType: file.type,
+            fileName: file.name,
+          }),
+        });
+
+        const contentType = response.headers.get('content-type') || '';
+        if (contentType.includes('application/json')) {
+          const payload = (await response.json()) as { data?: ExtractedQuoteData; error?: string };
+          if (!response.ok || !payload.data) {
+            throw new Error(payload.error || 'No se pudieron extraer los datos del documento.');
+          }
+          parsedData = payload.data;
+        }
+      } catch (networkErr) {
+        // Only surface real server error if this is not a PDF we can parse locally
+        if (file.type !== 'application/pdf') {
+          throw networkErr;
+        }
       }
 
-      const payload = (await response.json()) as { data?: ExtractedQuoteData; error?: string };
-      if (!response.ok || !payload.data) {
-        throw new Error(payload.error || 'No se pudieron extraer los datos del documento.');
+      if (!parsedData) {
+        if (file.type === 'application/pdf') {
+          const { extractQuoteFromLocalPDF } = await import('../utils/localPdfQuoteParser');
+          parsedData = await extractQuoteFromLocalPDF(file);
+        } else {
+          throw new Error(
+            'La lectura de fotos e imágenes requiere conexión al servidor web. En la app de Mac puedes subir PDFs digitales con texto.'
+          );
+        }
       }
 
-      if (!Array.isArray(payload.data.items) || payload.data.items.length === 0) {
+      if (!Array.isArray(parsedData.items) || parsedData.items.length === 0) {
         throw new Error('No se encontraron partidas claras en este documento.');
       }
 
-      setExtracted(payload.data);
+      setExtracted(parsedData);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error al analizar el archivo.');
     } finally {
